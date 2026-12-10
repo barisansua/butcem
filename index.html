@@ -74,6 +74,7 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 .mnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .mnav b{font-size:16px}
 .hidden{display:none}
+.link{border:0;background:none;padding:0;margin-top:4px;color:var(--accent);font:inherit;font-size:13px;font-weight:600;text-align:left}
 </style>
 </head>
 <body>
@@ -288,6 +289,17 @@ function dayPill(n){
 const ym = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
 const regActive = (r,d) => { const k = ym(d); return (!r.start || k>=r.start) && (!r.end || k<=r.end); };
 const trYm = s => { const [y,m]=s.split('-').map(Number); return new Date(y,m-1,1).toLocaleDateString('tr-TR',{month:'short',year:'numeric'}); };
+// İsteğe bağlı ekstre tutarı: en son kesilen ekstreye göre saklanır (c.stmts["YYYY-MM"])
+function lastStmtDate(c){ const t=startOfDay(new Date()); let d=dayIn(t.getFullYear(),t.getMonth(),c.stmtDay); if(d>t) d=dayIn(t.getFullYear(),t.getMonth()-1,c.stmtDay); return d; }
+const curStmt = c => (c.stmts||{})[ym(lastStmtDate(c))];
+function setStmt(id){
+  const c = S.cards.find(x=>x.id===id), d = lastStmtDate(c), cur = curStmt(c);
+  const v = prompt(`${c.name}: ${trDate(d)} tarihli ekstrenin tutarı (silmek için boş bırak)`, cur!=null?String(cur).replace('.',','):'');
+  if(v===null) return;
+  c.stmts = c.stmts||{};
+  if(v.trim()==='') delete c.stmts[ym(d)]; else c.stmts[ym(d)] = parseMoney(v);
+  save();
+}
 const cardName = id => (S.cards.find(c=>c.id===id)||{}).name || 'Silinmiş kart';
 
 // ---------- Görünüm ----------
@@ -335,7 +347,10 @@ function renderSummary(){
   const items = [];
   S.cards.forEach(c=>{
     const due = nextDay(c.dueDay), st = nextDay(c.stmtDay);
-    if(daysUntil(due)<=30) items.push({d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due'});
+    const es = curStmt(c);
+    if(daysUntil(due)<=30) items.push(es!=null
+      ? {d:due, t:`${c.name} — son ödeme`, s:'Ekstre: '+fmt(es), a:-es, kind:'due'}
+      : {d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due'});
     if(daysUntil(st)<=30) items.push({d:st, t:`${c.name} — ekstre kesimi`, s:'', a:null, kind:'st'});
   });
   S.reg.forEach(r=>{ const d=nextDay(r.day); if(regActive(r,d) && daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
@@ -366,6 +381,9 @@ function renderCards(){
     return `<div class="row"><div class="grow">
         <div class="t">${esc(c.name)}</div>
         <div class="s">Ekstre: ayın ${c.stmtDay}. günü (${trDate(st)}) · Son ödeme: ayın ${c.dueDay}. günü (${trDate(due)})${used}</div>
+        ${curStmt(c)!=null
+          ? `<button class="link" onclick="setStmt('${c.id}')">Son ekstre (${trDate(lastStmtDate(c))}): ${fmt(curStmt(c))} ✏️</button>`
+          : `<button class="link" onclick="setStmt('${c.id}')">+ ekstre tutarı gir</button>`}
         <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
           <button class="btn small" onclick="payCard('${c.id}')">Ödeme yaptım</button>
           <button class="btn small ghost" onclick="editCard('${c.id}')">Düzenle</button>
@@ -451,7 +469,8 @@ function editCard(id){
 }
 function payCard(id){
   const c = S.cards.find(x=>x.id===id);
-  const v = prompt(`${c.name} için ödediğin tutar (tüm borç: ${fmt(c.debt)})`, String(c.debt).replace('.',','));
+  const es = curStmt(c), def = es!=null ? Math.min(es, c.debt) : c.debt;
+  const v = prompt(`${c.name} için ödediğin tutar (tüm borç: ${fmt(c.debt)}${es!=null?', ekstre: '+fmt(es):''})`, String(def).replace('.',','));
   if(v===null) return;
   const a = parseMoney(v); if(a<=0) return;
   c.debt = Math.max(0, Math.round((c.debt - a)*100)/100); save();
@@ -524,7 +543,7 @@ function buildText(){
   L.push(`BÜTÇEM ÖZETİ (${now.toLocaleDateString('tr-TR')})`, '');
   L.push('KREDİ KARTLARI:');
   if(!S.cards.length) L.push('- yok');
-  S.cards.forEach(c=>L.push(`- ${c.name}: borç ${fmt(c.debt)}${c.limit?', limit '+fmt(c.limit):''}, ekstre ayın ${c.stmtDay}. günü (sıradaki ${trDate(nextDay(c.stmtDay))}), son ödeme ayın ${c.dueDay}. günü (sıradaki ${trDate(nextDay(c.dueDay))}, ${daysUntil(nextDay(c.dueDay))} gün kaldı)`));
+  S.cards.forEach(c=>L.push(`- ${c.name}: borç ${fmt(c.debt)}${c.limit?', limit '+fmt(c.limit):''}${curStmt(c)!=null?', son ekstre ('+trDate(lastStmtDate(c))+') '+fmt(curStmt(c)):''}, ekstre ayın ${c.stmtDay}. günü (sıradaki ${trDate(nextDay(c.stmtDay))}), son ödeme ayın ${c.dueDay}. günü (sıradaki ${trDate(nextDay(c.dueDay))}, ${daysUntil(nextDay(c.dueDay))} gün kaldı)`));
   L.push(`Toplam kart borcu: ${fmt(S.cards.reduce((a,c)=>a+c.debt,0))}`, '');
   L.push('DÜZENLİ GELİRLER:');
   if(!S.reg.length) L.push('- yok');
