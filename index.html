@@ -83,6 +83,12 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 
 <!-- ÖZET -->
 <section id="v-ozet">
+  <div class="box hidden" id="backupNag" style="border-color:var(--amber);background:var(--amber-soft)">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="grow" style="flex:1"><b>Yedek zamanı</b><div class="note" id="backupNagText" style="color:var(--amber)"></div></div>
+      <button class="btn small" onclick="exportData()">Yedekle</button>
+    </div>
+  </div>
   <div class="box">
     <div class="mnav">
       <button class="icon" onclick="moveMonth(-1)">◀</button>
@@ -203,6 +209,10 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
     </div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importData(this)">
   </div>
+  <div class="box"><h2>Otomatik kopyalar</h2>
+    <p class="note">Uygulama her gün ilk açılışta kendiliğinden bir kopya alır (son 7 gün). Yanlışlıkla bir şey silersen buradan o günün başına dönebilirsin. Bu kopyalar telefonun içinde durur; telefon değişirse diye ayrıca "Yedekle" ile dışarı yedek al.</p>
+    <div id="snapList"></div>
+  </div>
   <div class="box"><h2>Metin olarak al / yükle</h2>
     <p class="note">"Kopyala" tüm verini okunur bir metin olarak panoya kopyalar. Bir yapay zekaya yapıştırıp konuşabilir, Notlar'a yedek olarak kaydedebilirsin. Geri yüklemek için o metnin tamamını aşağıdaki kutuya yapıştır.</p>
     <div class="two">
@@ -249,6 +259,21 @@ function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ alert('Kaydedilemedi! Tarayıcı depolaması kapalı olabilir.'); }
   render();
+}
+// ---------- Otomatik günlük kopya ----------
+const SNAP = 'butcem-snaps';
+function loadSnaps(){ try{ return JSON.parse(localStorage.getItem(SNAP))||{}; }catch(e){ return {}; } }
+function takeDailySnap(){
+  const hasData = S.cards.length||S.reg.length||S.irr.length||S.exp.length; if(!hasData) return;
+  const snaps = loadSnaps(), k = iso(new Date()); if(snaps[k]) return;
+  snaps[k] = JSON.stringify(S);
+  Object.keys(snaps).sort().reverse().slice(7).forEach(x=>delete snaps[x]);
+  try{ localStorage.setItem(SNAP, JSON.stringify(snaps)); }catch(e){}
+}
+function restoreSnap(k){
+  const snaps = loadSnaps(); if(!snaps[k]) return;
+  if(!confirm(`${parseIso(k).toLocaleDateString('tr-TR')} günün başındaki haline dönülsün mü? Sonraki değişiklikler gider.`)) return;
+  S = Object.assign(blank(), JSON.parse(snaps[k])); save(); alert('Geri dönüldü.');
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 
@@ -444,6 +469,21 @@ function renderSettings(){
   document.querySelector('#catForm [name=cats]').value = S.cats.join(', ');
   document.getElementById('lastBackup').textContent = S.lastBackup
     ? 'Son yedek: ' + new Date(S.lastBackup).toLocaleDateString('tr-TR') : 'Henüz yedek alınmadı.';
+  const snaps = loadSnaps(), keys = Object.keys(snaps).sort().reverse();
+  document.getElementById('snapList').innerHTML = keys.length ? keys.map(k=>{
+    let d={}; try{ d=JSON.parse(snaps[k]); }catch(e){}
+    return `<div class="row"><div class="grow"><div class="t">${parseIso(k).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'short'})}</div>
+      <div class="s">${(d.cards||[]).length} kart · ${(d.exp||[]).length} harcama · ${((d.reg||[]).length+(d.irr||[]).length)} gelir</div></div>
+      <button class="btn small ghost" onclick="restoreSnap('${k}')">Geri dön</button></div>`;
+  }).join('') : '<div class="empty">Henüz kopya yok. Veri girdikten sonra yarından itibaren oluşur.</div>';
+  // Özet ekranındaki yedek uyarısı
+  const hasData = S.cards.length||S.reg.length||S.irr.length||S.exp.length;
+  const age = S.lastBackup ? Math.floor((Date.now()-new Date(S.lastBackup))/86400000) : null;
+  const nag = hasData && (age===null || age>=14);
+  document.getElementById('backupNag').classList.toggle('hidden', !nag);
+  if(nag) document.getElementById('backupNagText').textContent = age===null
+    ? 'Hiç dışarı yedek almadın. Bas, açılan menüde "Dosyalara Kaydet" de.'
+    : `Son yedek ${age} gün önce. Bas, açılan menüde "Dosyalara Kaydet" de.`;
 }
 
 // ---------- Formlar ----------
@@ -596,10 +636,11 @@ function wipe(){
   S = blank(); save();
 }
 
+takeDailySnap();
 render();
 // Gece yarısı geçince günleri yenile
 setInterval(render, 60*60*1000);
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) render(); });
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ takeDailySnap(); render(); } });
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
