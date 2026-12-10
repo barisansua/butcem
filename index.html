@@ -137,6 +137,11 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
           <label>Tutar (₺)<input name="amount" inputmode="decimal" required></label>
           <label>Ayın kaçında<input name="day" type="number" min="1" max="31" required></label>
         </div>
+        <div class="two">
+          <label>Başlangıç ayı<input name="start" type="month"></label>
+          <label>Son ay (boşsa süresiz)<input name="end" type="month"></label>
+        </div>
+        <p class="note">Örnek: burs Ekim'de başlıyor Haziran'da bitiyorsa 2026-10 ve 2027-06 seç.</p>
         <div class="two"><button class="btn" type="submit">Kaydet</button>
           <button class="btn ghost" type="button" onclick="resetForm('regForm')">Temizle</button></div>
       </form>
@@ -196,6 +201,14 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
       <button class="btn ghost" onclick="document.getElementById('importFile').click()">Geri yükle</button>
     </div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importData(this)">
+  </div>
+  <div class="box"><h2>Metin olarak al / yükle</h2>
+    <p class="note">"Kopyala" tüm verini okunur bir metin olarak panoya kopyalar. Bir yapay zekaya yapıştırıp konuşabilir, Notlar'a yedek olarak kaydedebilirsin. Geri yüklemek için o metnin tamamını aşağıdaki kutuya yapıştır.</p>
+    <div class="two">
+      <button class="btn" onclick="copyText()">Metni kopyala</button>
+      <button class="btn ghost" onclick="restoreText()">Metinden yükle</button>
+    </div>
+    <textarea id="txtBox" rows="6" placeholder="Geri yüklemek için metni buraya yapıştır" style="width:100%;margin-top:8px;font:13px ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)"></textarea>
   </div>
   <div class="box"><h2>Kategoriler</h2>
     <p class="note">Virgülle ayır.</p>
@@ -271,6 +284,10 @@ function dayPill(n){
   if(n<=7) return `<span class="pill p-amber">${n} gün</span>`;
   return `<span class="pill p-gray">${n} gün</span>`;
 }
+// Düzenli gelir o ay aktif mi? start/end "YYYY-MM"
+const ym = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+const regActive = (r,d) => { const k = ym(d); return (!r.start || k>=r.start) && (!r.end || k<=r.end); };
+const trYm = s => { const [y,m]=s.split('-').map(Number); return new Date(y,m-1,1).toLocaleDateString('tr-TR',{month:'short',year:'numeric'}); };
 const cardName = id => (S.cards.find(c=>c.id===id)||{}).name || 'Silinmiş kart';
 
 // ---------- Görünüm ----------
@@ -298,7 +315,7 @@ function render(){
 }
 
 function monthTotals(m){
-  const regSum = S.reg.reduce((a,r)=>a+r.amount,0);
+  const regSum = S.reg.filter(r=>regActive(r,m)).reduce((a,r)=>a+r.amount,0);
   const irrSum = S.irr.filter(r=>sameMonth(parseIso(r.date),m)).reduce((a,r)=>a+r.amount,0);
   const exps = S.exp.filter(e=>sameMonth(parseIso(e.date),m));
   return {gelir:regSum+irrSum, gider:exps.reduce((a,e)=>a+e.amount,0), exps};
@@ -312,7 +329,7 @@ function renderSummary(){
   document.getElementById('sGider').textContent = fmt(t.gider);
   const f = document.getElementById('sFark'); f.textContent = fmt(fark); f.className = fark>=0?'pos':'neg';
   document.getElementById('sBorc').textContent = fmt(borc);
-  document.getElementById('sNot').textContent = S.reg.length ? 'Gelir: düzenli gelirlerin tamamı + bu aydaki düzensiz gelirler.' : '';
+  document.getElementById('sNot').textContent = S.reg.length ? 'Gelir: bu ay geçerli düzenli gelirler + bu aydaki düzensiz gelirler.' : '';
 
   // Yaklaşanlar
   const items = [];
@@ -321,7 +338,7 @@ function renderSummary(){
     if(daysUntil(due)<=30) items.push({d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due'});
     if(daysUntil(st)<=30) items.push({d:st, t:`${c.name} — ekstre kesimi`, s:'', a:null, kind:'st'});
   });
-  S.reg.forEach(r=>{ const d=nextDay(r.day); if(daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
+  S.reg.forEach(r=>{ const d=nextDay(r.day); if(regActive(r,d) && daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
   S.irr.forEach(r=>{ const d=parseIso(r.date); const n=daysUntil(d); if(n>=0&&n<=30) items.push({d, t:r.name, s:'Düzensiz gelir', a:r.amount}); });
   items.sort((a,b)=>a.d-b.d);
   document.getElementById('upcoming').innerHTML = items.length ? items.map(i=>`
@@ -362,8 +379,8 @@ function renderIncome(){
   const reg = document.getElementById('regList');
   reg.innerHTML = S.reg.length ? S.reg.slice().sort((a,b)=>a.day-b.day).map(r=>`
     <div class="row"><div class="grow"><div class="t">${esc(r.name)}</div>
-      <div class="s">Ayın ${r.day}. günü · sıradaki: ${trDate(nextDay(r.day))}</div></div>
-      <span class="amt pos">${fmt(r.amount)}</span>
+      <div class="s">${regInfo(r)}</div></div>
+      <span class="amt ${regEnded(r)?'':'pos'}">${fmt(r.amount)}</span>
       <button class="icon" onclick="editReg('${r.id}')">✏️</button>
       <button class="icon" onclick="delItem('reg','${r.id}')">🗑</button></div>`).join('')
     : '<div class="empty">Düzenli gelir yok.</div>';
@@ -375,6 +392,15 @@ function renderIncome(){
       <button class="icon" onclick="editIrr('${r.id}')">✏️</button>
       <button class="icon" onclick="delItem('irr','${r.id}')">🗑</button></div>`).join('')
     : '<div class="empty">Düzensiz gelir yok.</div>';
+}
+
+function regEnded(r){ return r.end && ym(new Date()) > r.end; }
+function regInfo(r){
+  const range = (r.start?trYm(r.start):'') + (r.start||r.end?' – ':'') + (r.end?trYm(r.end):(r.start?'süresiz':''));
+  if(regEnded(r)) return `Bitti (${range})`;
+  const n = nextDay(r.day);
+  const next = regActive(r,n) ? `sıradaki: ${trDate(n)}` : (r.start && ym(n) < r.start ? `${trYm(r.start)} başlıyor` : 'bitti');
+  return `Ayın ${r.day}. günü · ${next}${range?' · '+range:''}`;
 }
 
 function renderExpenses(){
@@ -433,13 +459,14 @@ function payCard(id){
 
 document.getElementById('regForm').onsubmit = e => {
   e.preventDefault(); const o = formObj(e.target);
-  const r = {id:o.id||uid(), name:o.name.trim(), amount:parseMoney(o.amount), day:clampDay(o.day)};
+  const r = {id:o.id||uid(), name:o.name.trim(), amount:parseMoney(o.amount), day:clampDay(o.day), start:o.start||null, end:o.end||null};
+  if(r.start && r.end && r.end < r.start) return alert('Son ay, başlangıç ayından önce olamaz.');
   const i = S.reg.findIndex(x=>x.id===r.id); i>=0 ? S.reg[i]=r : S.reg.push(r);
   resetForm('regForm'); save();
 };
 function editReg(id){
   const r = S.reg.find(x=>x.id===id), F = document.getElementById('regForm'), f = F.elements;
-  f.id.value=r.id; f.name.value=r.name; f.amount.value=r.amount; f.day.value=r.day;
+  f.id.value=r.id; f.name.value=r.name; f.amount.value=r.amount; f.day.value=r.day; f.start.value=r.start||''; f.end.value=r.end||'';
   document.getElementById('regFormTitle').textContent = 'Düzenli geliri düzenle'; F.scrollIntoView({behavior:'smooth'});
 }
 document.getElementById('irrForm').onsubmit = e => {
@@ -490,6 +517,46 @@ async function exportData(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
 }
+// ---------- Metin dışa/içe aktarma ----------
+const TAG_A = '----- BUTCEM VERI BASLANGIC -----', TAG_B = '----- BUTCEM VERI BITIS -----';
+function buildText(){
+  const now = new Date(), L = [];
+  L.push(`BÜTÇEM ÖZETİ (${now.toLocaleDateString('tr-TR')})`, '');
+  L.push('KREDİ KARTLARI:');
+  if(!S.cards.length) L.push('- yok');
+  S.cards.forEach(c=>L.push(`- ${c.name}: borç ${fmt(c.debt)}${c.limit?', limit '+fmt(c.limit):''}, ekstre ayın ${c.stmtDay}. günü (sıradaki ${trDate(nextDay(c.stmtDay))}), son ödeme ayın ${c.dueDay}. günü (sıradaki ${trDate(nextDay(c.dueDay))}, ${daysUntil(nextDay(c.dueDay))} gün kaldı)`));
+  L.push(`Toplam kart borcu: ${fmt(S.cards.reduce((a,c)=>a+c.debt,0))}`, '');
+  L.push('DÜZENLİ GELİRLER:');
+  if(!S.reg.length) L.push('- yok');
+  S.reg.forEach(r=>L.push(`- ${r.name}: ${fmt(r.amount)}, ${regInfo(r)}`));
+  L.push('', 'DÜZENSİZ GELİRLER:');
+  if(!S.irr.length) L.push('- yok');
+  S.irr.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>L.push(`- ${r.date} ${r.name}: ${fmt(r.amount)}`));
+  L.push('', 'HARCAMALAR:');
+  if(!S.exp.length) L.push('- yok');
+  S.exp.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>L.push(`- ${e.date} ${e.cat}${e.note?' ('+e.note+')':''}: ${fmt(e.amount)}, ${e.pay==='cash'?'nakit':cardName(e.pay)}`));
+  const t = monthTotals(startOfMonth(now));
+  L.push('', `BU AY: gelir ${fmt(t.gelir)}, harcama ${fmt(t.gider)}, fark ${fmt(t.gelir-t.gider)}`);
+  L.push('', 'Aşağıdaki blok geri yükleme içindir, değiştirme:', TAG_A, JSON.stringify(S), TAG_B);
+  return L.join('\n');
+}
+async function copyText(){
+  const t = buildText(); const box = document.getElementById('txtBox');
+  try{ await navigator.clipboard.writeText(t); alert('Kopyalandı. İstediğin yere yapıştırabilirsin.'); }
+  catch(e){ box.value = t; box.focus(); box.select(); alert('Otomatik kopyalanamadı. Metin kutuda, seçip kopyala.'); }
+}
+function restoreText(){
+  const t = document.getElementById('txtBox').value;
+  const a = t.indexOf(TAG_A), b = t.indexOf(TAG_B);
+  let raw = (a>=0 && b>a) ? t.slice(a+TAG_A.length, b) : t.slice(t.indexOf('{'), t.lastIndexOf('}')+1);
+  try{
+    const d = JSON.parse(raw.trim());
+    if(!d.cards || !d.exp) throw 0;
+    if(!confirm('Mevcut verilerin yerine bu metindeki veriler yüklenecek. Emin misin?')) return;
+    S = Object.assign(blank(), d); save(); document.getElementById('txtBox').value=''; alert('Yüklendi.');
+  }catch(e){ alert('Metinde geçerli veri bulunamadı. Kopyaladığın metnin tamamını, en alttaki BUTCEM VERI bloğu dahil yapıştır.'); }
+}
+
 function importData(input){
   const f = input.files[0]; if(!f) return;
   const r = new FileReader();
