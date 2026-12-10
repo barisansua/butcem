@@ -89,10 +89,30 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 <!-- ÖZET -->
 <section id="v-ozet">
   <div class="box hidden" id="welcome" style="border-color:var(--accent);background:var(--accent-soft)">
-    <div style="display:flex;align-items:center;gap:10px">
-      <div style="flex:1"><b>Hoş geldin!</b><div class="note">İlk kez mi kullanıyorsun? 1 dakikada öğren.</div></div>
-      <button class="btn small" onclick="show('yardim')">Nasıl kullanılır</button>
+    <div id="wAsk">
+      <b>Hoş geldin! Bütçem'i ilk kez mi kullanıyorsun?</b>
+      <div class="two" style="margin-top:10px">
+        <button class="btn" onclick="show('yardim')">Evet, ilk kez</button>
+        <button class="btn ghost" onclick="welcomeStep('restore')">Hayır, yedeğim var</button>
+      </div>
     </div>
+    <div id="wRestore" class="hidden">
+      <b>Yedeğini geri yükle</b>
+      <div class="two" style="margin-top:10px">
+        <button class="btn" onclick="document.getElementById('importFile').click()">Dosyadan yükle</button>
+        <button class="btn ghost" onclick="welcomeStep('text')">Metinden yükle</button>
+      </div>
+      <div id="wText" class="hidden" style="margin-top:8px">
+        <textarea id="wTxtBox" rows="5" placeholder="Kopyaladığın metnin tamamını buraya yapıştır" style="width:100%;font:13px ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)"></textarea>
+        <button class="btn" style="width:100%;margin-top:6px" onclick="restoreText('wTxtBox')">Yükle</button>
+      </div>
+      <p class="note">Yedeğin yoksa eski veriler maalesef geri gelmez, sıfırdan başlayabilirsin.</p>
+      <div class="two">
+        <button class="btn ghost small" onclick="welcomeStep('ask')">← Geri</button>
+        <button class="btn ghost small" onclick="show('yardim')">Sıfırdan başla</button>
+      </div>
+    </div>
+    <button class="link" style="display:block;margin:10px auto 0;color:var(--muted)" onclick="skipWelcome()">Atla, bir daha gösterme</button>
   </div>
   <div class="box hidden" id="backupNag" style="border-color:var(--amber);background:var(--amber-soft)">
     <div style="display:flex;align-items:center;gap:10px">
@@ -520,7 +540,8 @@ function renderExpenses(){
 }
 
 function renderSettings(){
-  document.getElementById('welcome').classList.toggle('hidden', !!(S.cards.length||S.reg.length||S.irr.length||S.exp.length));
+  let skipped=false; try{ skipped = localStorage.getItem('butcem-welcome-skip')==='1'; }catch(e){}
+  document.getElementById('welcome').classList.toggle('hidden', skipped || !!(S.cards.length||S.reg.length||S.irr.length||S.exp.length));
   document.getElementById('backupMode').value = S.backupMode==='download' ? 'download' : 'share';
   document.querySelector('#catForm [name=cats]').value = S.cats.join(', ');
   document.getElementById('lastBackup').textContent = S.lastBackup
@@ -660,15 +681,21 @@ async function copyText(){
   try{ await navigator.clipboard.writeText(t); alert('Kopyalandı. İstediğin yere yapıştırabilirsin.'); }
   catch(e){ box.value = t; box.focus(); box.select(); alert('Otomatik kopyalanamadı. Metin kutuda, seçip kopyala.'); }
 }
-function restoreText(){
-  const t = document.getElementById('txtBox').value;
+function welcomeStep(st){
+  document.getElementById('wAsk').classList.toggle('hidden', st!=='ask');
+  document.getElementById('wRestore').classList.toggle('hidden', st==='ask');
+  document.getElementById('wText').classList.toggle('hidden', st!=='text');
+}
+function skipWelcome(){ try{ localStorage.setItem('butcem-welcome-skip','1'); }catch(e){} render(); }
+function restoreText(boxId='txtBox'){
+  const t = document.getElementById(boxId).value;
   const a = t.indexOf(TAG_A), b = t.indexOf(TAG_B);
   let raw = (a>=0 && b>a) ? t.slice(a+TAG_A.length, b) : t.slice(t.indexOf('{'), t.lastIndexOf('}')+1);
   try{
     const d = JSON.parse(raw.trim());
     if(!d.cards || !d.exp) throw 0;
     if(!confirm('Mevcut verilerin yerine bu metindeki veriler yüklenecek. Emin misin?')) return;
-    S = Object.assign(blank(), d); save(); document.getElementById('txtBox').value=''; alert('Yüklendi.');
+    S = Object.assign(blank(), d); save(); document.getElementById(boxId).value=''; alert('Yüklendi.');
   }catch(e){ alert('Metinde geçerli veri bulunamadı. Kopyaladığın metnin tamamını, en alttaki BUTCEM VERI bloğu dahil yapıştır.'); }
 }
 
