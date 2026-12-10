@@ -31,6 +31,11 @@ header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;
   padding:calc(env(safe-area-inset-top) + 12px) 16px 12px}
 header h1{margin:0;font-size:20px}
 header small{opacity:.85}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.helpbtn{border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;white-space:nowrap}
+.help h3{margin:14px 0 4px;font-size:15px}
+.help p,.help li{margin:4px 0;font-size:14px;color:var(--text)}
+.help ul,.help ol{padding-left:20px;margin:4px 0}
 main{padding:12px 12px calc(env(safe-area-inset-bottom) + 84px);max-width:640px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:flex;background:var(--card);
   border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
@@ -78,11 +83,17 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 </style>
 </head>
 <body>
-<header><h1>Bütçem</h1><small id="today"></small></header>
+<header><div><h1>Bütçem</h1><small id="today"></small></div><button class="helpbtn" onclick="show('yardim')">? Nasıl kullanılır</button></header>
 <main>
 
 <!-- ÖZET -->
 <section id="v-ozet">
+  <div class="box hidden" id="welcome" style="border-color:var(--accent);background:var(--accent-soft)">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="flex:1"><b>Hoş geldin!</b><div class="note">İlk kez mi kullanıyorsun? 1 dakikada öğren.</div></div>
+      <button class="btn small" onclick="show('yardim')">Nasıl kullanılır</button>
+    </div>
+  </div>
   <div class="box hidden" id="backupNag" style="border-color:var(--amber);background:var(--amber-soft)">
     <div style="display:flex;align-items:center;gap:10px">
       <div class="grow" style="flex:1"><b>Yedek zamanı</b><div class="note" id="backupNagText" style="color:var(--amber)"></div></div>
@@ -195,6 +206,42 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
       <button class="icon" onclick="moveMonth(1)">▶</button>
     </div>
     <div id="expList"></div>
+  </div>
+</section>
+
+<!-- YARDIM -->
+<section id="v-yardim" class="hidden help">
+  <div class="box">
+    <h2>Nasıl kullanılır?</h2>
+    <p>Bütçem; kart borçlarını, ödeme günlerini, gelirlerini ve harcamalarını takip eder. Veriler sadece bu cihazda durur, kimse göremez.</p>
+
+    <h3>1. Ana ekrana ekle</h3>
+    <ul>
+      <li><b>iPhone:</b> Safari'de alttaki <b>Paylaş</b> (kare içinde ok) → <b>Ana Ekrana Ekle</b></li>
+      <li><b>Android:</b> Chrome'da <b>⋮</b> → <b>Uygulamayı yükle</b></li>
+      <li><b>Bilgisayar:</b> adres çubuğundaki <b>yükle</b> ikonu</li>
+    </ul>
+    <p class="note">Sonra hep ana ekrandaki ikondan aç. Tarayıcı sekmesindeki veriler ayrı durabilir.</p>
+
+    <h3>2. Kartlarını ekle 💳</h3>
+    <p>Kart adı (numara değil!), güncel borç, ekstre kesim günü ve son ödeme günü. İstersen her ay <b>"+ ekstre tutarı gir"</b> ile o ayki ekstreyi yaz. Ödeme yapınca <b>Ödeme yaptım</b>'a bas.</p>
+
+    <h3>3. Gelirlerini ekle 💰</h3>
+    <p><b>Düzenli:</b> burs, maaş gibi her ay gelenler. Ayın kaçında geldiğini, istersen hangi aydan hangi aya kadar süreceğini yaz. <b>Düzensiz:</b> tek seferlik gelenler.</p>
+
+    <h3>4. Harcamalarını gir 🧾</h3>
+    <p>Tutar, kategori ve nakit mi kart mı. Karttan seçersen tutar o kartın borcuna kendiliğinden eklenir.</p>
+
+    <h3>5. Özet'e bak 🏠</h3>
+    <p>Bu ayın geliri, harcaması, toplam borcun ve önümüzdeki 30 günde yaklaşan ödemeler ile gelirler. Kırmızı = 3 gün ve altı, sarı = 7 gün ve altı.</p>
+
+    <h3>6. Yedek al 💾</h3>
+    <p>Ayarlar → <b>Yedekle</b> → <b>Dosyalara Kaydet</b> → iCloud Drive. Telefon değişirse <b>Geri yükle</b> ile o dosyayı seç. Uygulama ayrıca her gün kendi içinde kopya alır; yanlışlıkla bir şey silersen Ayarlar → <b>Otomatik kopyalar</b>'dan geri dön.</p>
+
+    <h3>Yapay zekaya sor 🤖</h3>
+    <p>Ayarlar → <b>Metni kopyala</b>, sonra ChatGPT'ye ya da Claude'a yapıştırıp "bu ay param nereye gitti?" diye sor.</p>
+
+    <button class="btn" style="width:100%;margin-top:16px" onclick="show('ozet')">← Ana ekrana dön</button>
   </div>
 </section>
 
@@ -473,6 +520,7 @@ function renderExpenses(){
 }
 
 function renderSettings(){
+  document.getElementById('welcome').classList.toggle('hidden', !!(S.cards.length||S.reg.length||S.irr.length||S.exp.length));
   document.getElementById('backupMode').value = S.backupMode==='download' ? 'download' : 'share';
   document.querySelector('#catForm [name=cats]').value = S.cats.join(', ');
   document.getElementById('lastBackup').textContent = S.lastBackup

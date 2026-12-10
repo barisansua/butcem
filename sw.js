@@ -1,5 +1,5 @@
 // İnternetsiz çalışma için basit önbellek. Siteyi güncelleyince sürüm numarasını artır.
-const CACHE = 'butcem-v7';
+const CACHE = 'butcem-v8';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
