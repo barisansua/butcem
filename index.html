@@ -201,13 +201,18 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 <!-- AYARLAR -->
 <section id="v-ayar" class="hidden">
   <div class="box"><h2>Yedekle / geri yükle</h2>
-    <p class="note">Veriler sadece bu cihazda duruyor. Ayda bir yedek alıp iCloud Drive'a kaydet.</p>
+    <p class="note">Yedek, okunabilir bir .txt dosyası olarak kaydedilir. iCloud Drive'a kaydedersen telefon sıfırlansa da kaybolmaz. Geri yükle'ye basıp o dosyayı seçmen yeterli.</p>
     <p class="note" id="lastBackup"></p>
     <div class="two">
       <button class="btn" onclick="exportData()">Yedekle</button>
       <button class="btn ghost" onclick="document.getElementById('importFile').click()">Geri yükle</button>
     </div>
-    <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importData(this)">
+    <input type="file" id="importFile" accept=".txt,.json,text/plain,application/json" class="hidden" onchange="importData(this)">
+    <label style="margin-top:10px">Yedekleme yöntemi
+      <select id="backupMode" onchange="S.backupMode=this.value; save()">
+        <option value="share">Paylaş menüsü (önerilen) → Dosyalara Kaydet</option>
+        <option value="download">Doğrudan indir → Dosyalar / İndirilenler</option>
+      </select></label>
   </div>
   <div class="box"><h2>Otomatik kopyalar</h2>
     <p class="note">Uygulama her gün ilk açılışta kendiliğinden bir kopya alır (son 7 gün). Yanlışlıkla bir şey silersen buradan o günün başına dönebilirsin. Bu kopyalar telefonun içinde durur; telefon değişirse diye ayrıca "Yedekle" ile dışarı yedek al.</p>
@@ -466,6 +471,7 @@ function renderExpenses(){
 }
 
 function renderSettings(){
+  document.getElementById('backupMode').value = S.backupMode==='download' ? 'download' : 'share';
   document.querySelector('#catForm [name=cats]').value = S.cats.join(', ');
   document.getElementById('lastBackup').textContent = S.lastBackup
     ? 'Son yedek: ' + new Date(S.lastBackup).toLocaleDateString('tr-TR') : 'Henüz yedek alınmadı.';
@@ -566,11 +572,11 @@ document.getElementById('catForm').onsubmit = e => {
 // ---------- Yedek ----------
 async function exportData(){
   S.lastBackup = new Date().toISOString(); save();
-  const name = `butcem-yedek-${iso(new Date())}.json`;
-  const blob = new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
-  const file = new File([blob], name, {type:'application/json'});
-  // iPhone'da paylaş menüsü açılır → "Dosyalara Kaydet" → iCloud Drive
-  if(navigator.canShare && navigator.canShare({files:[file]})){
+  const name = `butcem-yedek-${iso(new Date())}.txt`;
+  const blob = new Blob([buildText()],{type:'text/plain;charset=utf-8'});
+  const file = new File([blob], name, {type:'text/plain'});
+  // Varsayılan: iPhone'da paylaş menüsü açılır → "Dosyalara Kaydet" → iCloud Drive
+  if(S.backupMode!=='download' && navigator.canShare && navigator.canShare({files:[file]})){
     try{ await navigator.share({files:[file], title:'Bütçem yedeği'}); return; }catch(e){ if(e.name==='AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -621,7 +627,8 @@ function importData(input){
   const r = new FileReader();
   r.onload = () => {
     try{
-      const d = JSON.parse(r.result);
+      const t = String(r.result), a = t.indexOf(TAG_A), b = t.indexOf(TAG_B);
+      const d = JSON.parse(a>=0 && b>a ? t.slice(a+TAG_A.length, b).trim() : t);  // .txt (yeni) ya da .json (eski) yedek
       if(!d.cards || !d.exp) throw 0;
       if(!confirm('Mevcut verilerin yerine yedek yüklenecek. Emin misin?')) return;
       S = Object.assign(blank(), d); save(); alert('Yedek yüklendi.');
