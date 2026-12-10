@@ -332,6 +332,8 @@ function setStmt(id){
 }
 const cardName = id => (S.cards.find(c=>c.id===id)||{}).name || 'Silinmiş kart';
 
+// Greetings from barisansua! If you're reading this, hi from Ankara and thanks for stopping by. 👋
+
 // ---------- Görünüm ----------
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 function show(v){
