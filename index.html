@@ -840,6 +840,26 @@ function debtLeft(){ // kartlar + kalan borç taksitleri
   return {cards:S.cards.reduce((a,c)=>a+c.debt,0), other};
 }
 function spentToday(){ const t=iso(new Date()); return S.exp.filter(e=>!e.regId && e.date===t).reduce((a,e)=>a+e.amount,0); }
+// Bir ayın toplam geliri ve gideri. Gider: nakit sabit giderler + o aya düşen kart ekstreleri + günlük değişken harcama.
+// Bu ay için günlük harcama = bugüne kadar gerçekleşen + kalan günlerin tahmini; gelecek aylar tamamen tahmini.
+function monthFlow(mDate, f){
+  const now=startOfDay(new Date()), cur=ym(mDate)===ym(now);
+  const ms=startOfMonth(mDate), msNext=new Date(mDate.getFullYear(),mDate.getMonth()+1,1);
+  const dim=Math.round((msNext-ms)/86400000);
+  let income=0;
+  S.reg.forEach(r=>{ if(regActive(r,mDate)) income+=r.amount; });
+  (S.irr||[]).forEach(r=>{ const d=parseIso(r.date); if(d>=ms && d<msNext) income+=r.amount; });
+  let fixed=0;
+  (S.regExp||[]).forEach(r=>{ if(regActive(r,mDate) && (!r.pay||r.pay==='cash')) fixed+=r.amount; });
+  let cards=0;
+  if(f) for(let k=0;k<=f.H;k++){ const d=addDays(now,k); if(d>=ms && d<msNext) f.why[k].forEach(w=>{ if(w.a<0 && /ekstresi/.test(w.t)) cards+=-w.a; }); }
+  const est=spendRate().v;
+  let daily;
+  if(cur){ const spent=(S.exp||[]).filter(e=>!e.regId && parseIso(e.date)>=ms && parseIso(e.date)<=now).reduce((a,e)=>a+e.amount,0);
+    const rem=Math.max(0,Math.round((msNext-addDays(now,1))/86400000)); daily=spent+est*rem;
+  } else daily=est*dim;
+  return {income, expense:fixed+cards+daily, m:mDate};
+}
 const fmt0 = n => new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:0}).format(Math.round(n||0));
 function renderCash(){
   const el=document.getElementById('cashBox'), tb=document.getElementById('tipsBox');
@@ -852,6 +872,11 @@ function renderCash(){
   const f=forecast(), dl=debtLeft(), rate=spendRate();
   const cd = S.checkDate ? parseIso(S.checkDate) : new Date(new Date().getFullYear(), new Date().getMonth()+6, 1);
   const cdk = daysUntil(cd), cdVal = cdk<=0 ? f.bal[0] : (cdk>f.H ? null : f.bal[cdk]);
+  const mNow=startOfMonth(new Date()), mf0=monthFlow(mNow,f), mf1=monthFlow(new Date(mNow.getFullYear(),mNow.getMonth()+1,1),f);
+  const mBlock=(mf)=>{ const diff=mf.income-mf.expense; return `<div class="kv" style="margin-top:6px"><span><b>${mf.m.toLocaleDateString('tr-TR',{month:'long'})}</b></span></div>`
+    +`<div class="kv"><span>Gelir</span><b class="pos">${fmt0(mf.income)}</b></div>`
+    +`<div class="kv"><span>Gider</span><b>${fmt0(mf.expense)}</b></div>`
+    +`<div class="kv"><span>Fark</span><b class="${diff>=0?'pos':'neg'}">${diff>0?'+':''}${fmt0(diff)}</b></div>`; };
   const ld=lastDebtDate(), borcsuz = f.flat ? (ld && ld>f.flat ? ld : f.flat) : null;
   const ph=f.phases||[], today=spentToday(), avg=rate.v;
   const cmp = !avg ? '' : today===0 ? '' : today<=avg*0.9 ? ' · ortalamanın altında' : today>=avg*1.1 ? ' · ortalamanın üstünde' : ' · ortalaman kadar';
@@ -874,6 +899,10 @@ function renderCash(){
         ${f.months.map(x=>`<div class="kv"><span>${x.m.toLocaleDateString('tr-TR',{month:'short',year:'2-digit'})}</span><span><span class="note" style="margin-right:10px">${x.inc>=0?'+':''}${fmt0(x.inc)}</span><b class="${x.v>=0?'':'neg'}">${fmt0(x.v)}</b></span></div>`).join('')}
         <p class="note" style="margin:6px 0 12px">Ay sonunda elinde kalan, o ana kadar biriken ama henüz ödenmemiş kart borcu düşülerek. Günde ${fmt0(f.est)} harcama varsayımıyla; ortalamanı değiştirirsen bu tablo da değişir.</p>
       </details>
+    </div>
+    <div class="box"><h2>Aylık</h2>
+      ${mBlock(mf0)}${mBlock(mf1)}
+      <p class="note" style="margin:8px 0 2px">Gider = sabit giderler + günde ${fmt0(f.est)} harcama varsayımı. Bu ayınki, bugüne kadarki gerçek harcama + kalan günlerin tahmini.</p>
     </div>
     <div class="box">
       <div class="kv"><span>Elinde</span><span><b>${fmt0(f.c0)}</b> <button class="link" style="margin:0 0 0 6px" onclick="setCash()">Düzelt</button></span></div>
