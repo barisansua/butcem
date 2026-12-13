@@ -179,6 +179,14 @@ details.dis .body{font-size:15px;color:var(--muted);padding:0 0 12px 22px;line-h
 input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--accent)}
 .bigin:focus{box-shadow:none}
 .icon{font-size:17px}
+.paybtn{border:0;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:6px 14px;font:inherit;font-size:14px;font-weight:600}
+.paybtn.done{background:var(--green-soft);color:var(--green)}
+.undo{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;padding:0}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:20;max-width:600px;margin:0 auto;
+  background:rgba(30,30,32,.94);color:#fff;border-radius:14px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;
+  box-shadow:0 8px 24px rgba(0,0,0,.25);transition:opacity .2s,transform .2s}
+#toast.hide{opacity:0;transform:translateY(10px);pointer-events:none}
+#toast button{border:0;background:none;color:#4da3ff;font:inherit;font-weight:700;font-size:15px}
 </style>
 </head>
 <body>
@@ -428,6 +436,7 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--
     <div class="two" style="margin-top:6px"><input type="date" id="qDate"><input id="qNote" placeholder="Not (ör. Migros)"></div></details>
   <button class="btn" style="width:100%" onclick="quickAdd()">Ekle</button>
 </div>
+<div id="toast" class="hide"><span id="toastMsg"></span><button id="toastBtn">Geri al</button></div>
 <nav>
   <button data-v="ozet" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Özet</button>
   <button data-v="kart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>Borçlar</button>
@@ -571,11 +580,32 @@ function processAutoRexp(){
   });
   if(changed){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 }
+let toastT=null;
+function toast(msg, undo){
+  const t=document.getElementById('toast'); document.getElementById('toastMsg').textContent=msg;
+  const b=document.getElementById('toastBtn'); b.style.display=undo?'':'none'; b.onclick=()=>{ t.classList.add('hide'); undo&&undo(); };
+  const fab=document.getElementById('fab'), hide=()=>{ t.classList.add('hide'); fab.style.visibility=''; };
+  b.onclick=()=>{ hide(); undo&&undo(); };
+  fab.style.visibility='hidden'; t.classList.remove('hide'); clearTimeout(toastT); toastT=setTimeout(hide, 6000);
+}
+// Düzenli gideri "ödenmedi"ye çevir: eklenen harcamayı ve kart borcunu geri al
+function unpayRexp(id, mk){
+  const r=S.regExp.find(x=>x.id===id); if(!r||!r.paid||!r.paid[mk]) return;
+  const x=S.exp.find(e=>e.id===r.paid[mk]);
+  if(x){ if(x.pay!=='cash'){ const c=S.cards.find(c=>c.id===x.pay); if(c) c.debt=Math.max(0,Math.round((c.debt-x.amount)*100)/100); } S.exp=S.exp.filter(e=>e.id!==x.id); }
+  delete r.paid[mk]; save();
+}
+// Kart ödemesini geri al
+function undoPayment(pid){
+  const p=(S.payments||[]).find(x=>x.id===pid); if(!p) return;
+  const c=S.cards.find(c=>c.id===p.card); if(c) c.debt=Math.round((c.debt+p.amount)*100)/100;
+  S.payments=S.payments.filter(x=>x.id!==pid); save();
+}
 function payRexp(id, mk){
   const r = S.regExp.find(x=>x.id===id); if(!r) return;
   const [y,mo] = mk.split('-').map(Number);
   addRexpExpense(r, new Date(y,mo-1,1), new Date());
-  save();
+  save(); toast(`${r.name} ödendi olarak işaretlendi`, ()=>unpayRexp(id, mk));
 }
 // Bu ay ödenmemiş düzenli giderlerin toplamı
 const rexpPending = m => (S.regExp||[]).filter(r=>regActive(r,m) && !rexpPaid(r,m)).reduce((a,r)=>a+r.amount,0);
@@ -667,6 +697,7 @@ function planHorizon(){
 }
 // Günlük değişken harcama: gerçek ortalama (7+ gün kayıt varsa), yoksa kullanıcının tahmini
 function spendRate(){
+  if(S.avgOverride!=null) return {v:S.avgOverride, src:'manual', auto:dailyEstimate()};
   const a=dailyEstimate(); if(a!=null) return {v:a, src:'actual'};
   if(S.plan) return {v:(S.plan.food||0)+(S.plan.other||0), src:'plan'};
   return {v:0, src:'none'};
@@ -745,6 +776,12 @@ function forecast(opts={}){
   return {H, c0, est, bal0, bal, min0:{v:bal0[i0], d:addDays(today,i0), why:why[i0]}, min:{v:bal[i1], d:addDays(today,i1)},
     safe:Math.max(0,safe), safe2, phases, tight:addDays(today,kb), why, flat: fi<0?null:addDays(today,fi), flat0: f0<0?null:addDays(today,f0), end:addDays(today,H)};
 }
+function setAvg(){
+  const r=spendRate(), auto=dailyEstimate();
+  const v=prompt(`Günlük ortalama harcaman (₺)\nTahminler bu rakamla hesaplanır.${auto!=null?`\nGerçek ortalaman (son 30 gün): ${fmt0(auto)}`:''}\nOtomatiğe dönmek için boş bırak.`, S.avgOverride!=null?String(Math.round(S.avgOverride)):'');
+  if(v===null) return;
+  S.avgOverride = v.trim()==='' ? null : parseMoney(v); save();
+}
 function setCash(){
   const cur = cashNow();
   const v = prompt('Banka hesapların + cebindeki nakit şu an toplam ne kadar?\n(Kredi kartı borcu hariç. Bugün gelen gelirler dahil.)', cur!=null?String(cur).replace('.',','):'');
@@ -794,7 +831,8 @@ function renderCash(){
   const ld=lastDebtDate(), borcsuz = f.flat ? (ld && ld>f.flat ? ld : f.flat) : null;
   const ph=f.phases||[], today=spentToday(), avg=rate.v;
   const cmp = !avg ? '' : today===0 ? '' : today<=avg*0.9 ? ' · ortalamanın altında' : today>=avg*1.1 ? ' · ortalamanın üstünde' : ' · ortalaman kadar';
-  const sub = rate.src==='actual' ? `Günlük ortalaman ${fmt0(avg)}${cmp}` : rate.src==='plan' ? `Tahminin günde ${fmt0(avg)}${cmp}` : 'Harcamalarını + ile gir';
+  const sub = (rate.src==='actual' ? `Günlük ortalaman ${fmt0(avg)}` : rate.src==='manual' ? `Günlük ortalaman ${fmt0(avg)} (elle)` : rate.src==='plan' ? `Tahminin günde ${fmt0(avg)}` : 'Harcamalarını + ile gir')
+    + cmp + ` · <button class="undo" style="font-size:15px" onclick="setAvg()">Düzenle</button>`;
   const tile=(t,d)=>`<div class="tile"><small>${t}</small><b>${!d?'—':daysUntil(d)<=0?'Şimdi':trDate(d)}</b><span>${!d?'plan döneminde yok':daysUntil(d)<=0?'':daysUntil(d)+' gün sonra'}</span></div>`;
   el.innerHTML=`
     <div class="box"><div class="hero">
@@ -811,7 +849,7 @@ function renderCash(){
         <p class="note" style="margin:4px 0 0">Eksiye hiç düşmeden harcanabilecek en fazla tutar (bilgi için):</p>
         ${(ph.length?ph:[{from:startOfDay(new Date()),to:f.end,v:f.safe}]).slice(0,3).map(p=>`<div class="kv"><span>${trDate(p.from)} – ${trDate(p.to)}</span><b>${fmt0(p.v)}<span class="note">/gün</span></b></div>`).join('')}
         ${fcChart(f)}
-        <p class="note" style="margin:6px 0 12px">${trDate(f.end)} tarihine kadar (bilinen son gelirin). Gelirler gününde gelir, ekstreler tam ödenir, günde ${fmt0(f.est)} harcama varsayıldı (${rate.src==='actual'?'son 30 günün ortalaması':rate.src==='plan'?'senin tahminin':'bilinmiyor'}). Düzlük: bakiyenin kalıcı olarak artıya geçtiği gün. Borçsuz: taksitler dahil tüm borçların bittiği gün.</p>
+        <p class="note" style="margin:6px 0 12px">${trDate(f.end)} tarihine kadar (bilinen son gelirin). Gelirler gününde gelir, ekstreler tam ödenir, günde ${fmt0(f.est)} harcama varsayıldı (${rate.src==='actual'?'son 30 günün ortalaması':rate.src==='manual'?`elle girdiğin${rate.auto!=null?`; gerçek ortalaman ${fmt0(rate.auto)}`:''}`:rate.src==='plan'?'senin tahminin':'bilinmiyor'}). Düzlük: bakiyenin kalıcı olarak artıya geçtiği gün. Borçsuz: taksitler dahil tüm borçların bittiği gün.</p>
       </details>
     </div>`;
   tb.classList.remove('hidden');
@@ -1021,6 +1059,7 @@ function renderSummary(){
       : {d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due', pay:c.debt>0?`payCard('${c.id}')`:null});
     if(daysUntil(st)<=30) items.push({d:st, t:`${c.name} — ekstre kesimi`, s:'', a:null, kind:'st'});
   });
+  (S.payments||[]).filter(p=>daysUntil(parseIso(p.date))>=-7).forEach(p=>items.push({d:parseIso(p.date), t:`${cardName(p.card)} — ödeme yapıldı`, s:'', a:-p.amount, done:`undoPayment('${p.id}')`, past:true}));
   S.reg.forEach(r=>{ const d=nextDay(r.day); if(regActive(r,d) && daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
   S.irr.forEach(r=>{ const d=parseIso(r.date); const n=daysUntil(d); if(n>=0&&n<=30) items.push({d, t:r.name, s:'Düzensiz gelir', a:r.amount}); });
   // Düzenli giderler: bu ay ve gelecek ay, ödenmemiş olanlar (geçmiş ama ödenmemişler "gün geçti" olarak)
@@ -1029,13 +1068,17 @@ function renderSummary(){
     const d = rexpDate(r,m), n = daysUntil(d);
     if(regActive(r,m) && !rexpPaid(r,m) && n<=30 && (n>=0 || sameMonth(m,m0)))
       items.push({d, t:r.name, s:'Düzenli gider'+(r.auto?' · otomatik':''), a:-r.amount, pay: r.auto?null:`payRexp('${r.id}','${ym(m)}')`});
+    else if(regActive(r,m) && rexpPaid(r,m) && !r.auto && sameMonth(m,m0) && n>=-3)
+      items.push({d, t:r.name, s:'Düzenli gider', a:-r.amount, done:`unpayRexp('${r.id}','${ym(m)}')`});
   }));
   items.sort((a,b)=>a.d-b.d);
   const rowU = i=>`
     <div class="row"><div class="grow"><div class="t">${esc(i.t)}</div>
       <div class="s">${trDate(i.d)}${i.s?' · '+esc(i.s):''}</div></div>
       ${i.a!=null && i.a!==0 ? `<span class="amt ${i.a<0?'':'pos'}">${fmt0(Math.abs(i.a))}</span>`:''}
-      <div style="display:grid;gap:4px;justify-items:end">${i.a>0?`<span class="pill p-gray">${daysUntil(i.d)===0?'Bugün':daysUntil(i.d)+' gün'}</span>`:dayPill(daysUntil(i.d))}${i.pay?`<button class="link" style="margin:0;font-size:15px" onclick="${i.pay}">Ödedim</button>`:''}</div></div>`;
+      <div style="display:grid;gap:5px;justify-items:end">${i.done
+        ? `<span class="pill p-green">Ödendi ✓</span><button class="undo" onclick="if(confirm('Ödenmedi olarak geri alınsın mı?')) ${i.done}">Geri al</button>`
+        : `${i.a>0?`<span class="pill p-gray">${daysUntil(i.d)===0?'Bugün':daysUntil(i.d)+' gün'}</span>`:dayPill(daysUntil(i.d))}${i.pay?`<button class="paybtn" onclick="${i.pay}">Ödedim</button>`:''}`}</div></div>`;
   document.getElementById('upcoming').innerHTML = items.length
     ? items.slice(0,4).map(rowU).join('') + (items.length>4 ? `<details class="more"><summary>Tümü (${items.length})</summary>${items.slice(4).map(rowU).join('')}</details>` : '')
     : '<div class="empty">30 gün içinde bir şey yok.</div>';
@@ -1063,8 +1106,9 @@ function renderCards(){
         ${curStmt(c)!=null
           ? `<button class="link" onclick="setStmt('${c.id}')">Son ekstre (${trDate(lastStmtDate(c))}): ${fmt(curStmt(c))} ✏️</button>`
           : `<button class="link" onclick="setStmt('${c.id}')">+ ekstre tutarı gir</button>`}
-        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn small" onclick="payCard('${c.id}')">Ödeme yaptım</button>
+        ${(S.payments||[]).filter(p=>p.card===c.id && daysUntil(parseIso(p.date))>=-35).map(p=>`<div class="s">✓ ${trDate(parseIso(p.date))}: ${fmt(p.amount)} ödendi · <button class="undo" onclick="if(confirm('Bu ödeme geri alınsın mı? Tutar karta borç olarak geri eklenir.')) undoPayment('${p.id}')">Geri al</button></div>`).join('')}
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="paybtn" onclick="payCard('${c.id}')">Ödeme yaptım</button>
           <button class="btn small ghost" onclick="editCard('${c.id}')">Düzenle</button>
           <button class="btn small ghost" onclick="delItem('cards','${c.id}')">Sil</button>
         </div></div>
@@ -1185,8 +1229,8 @@ function payCard(id){
   if(v===null) return;
   const a = parseMoney(v); if(a<=0) return;
   c.debt = Math.max(0, Math.round((c.debt - a)*100)/100);
-  S.payments = S.payments||[]; S.payments.push({id:uid(), ts:Date.now(), date:iso(new Date()), card:c.id, amount:a});
-  save();
+  const pid=uid(); S.payments = S.payments||[]; S.payments.push({id:pid, ts:Date.now(), date:iso(new Date()), card:c.id, amount:a});
+  save(); toast(`${c.name}: ${fmt(a)} ödeme kaydedildi`, ()=>undoPayment(pid));
 }
 
 document.getElementById('regForm').onsubmit = e => {
