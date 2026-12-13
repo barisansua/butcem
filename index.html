@@ -793,6 +793,17 @@ function setAvg(){
   if(v===null) return;
   S.avgOverride = v.trim()==='' ? null : parseMoney(v); save();
 }
+function pickCheckDate(){
+  const cur = (S.checkDate || iso(new Date(new Date().getFullYear(), new Date().getMonth()+6, 1))).slice(0,7);
+  const v = prompt('Hangi ayın başındaki cüzdanını görmek istiyorsun?\nYıl-Ay gir (örn: 2027-06). Boş bırakırsan varsayılana döner.', cur);
+  if(v===null) return;
+  const m=v.trim();
+  if(m===''){ S.checkDate=null; save(); return; }
+  if(!/^\d{4}-\d{1,2}$/.test(m)){ alert('Şöyle gir: 2027-06'); return; }
+  const [y,mo]=m.split('-').map(Number);
+  if(mo<1||mo>12){ alert('Ay 01-12 arası olmalı'); return; }
+  S.checkDate = iso(new Date(y, mo-1, 1)); save();
+}
 function setCash(){
   const cur = cashNow();
   const v = prompt('Banka hesapların + cebindeki nakit şu an toplam ne kadar?\n(Kredi kartı borcu hariç. Bugün gelen gelirler dahil.)', cur!=null?String(cur).replace('.',','):'');
@@ -839,6 +850,8 @@ function renderCash(){
     tb.classList.add('hidden'); return;
   }
   const f=forecast(), dl=debtLeft(), rate=spendRate();
+  const cd = S.checkDate ? parseIso(S.checkDate) : new Date(new Date().getFullYear(), new Date().getMonth()+6, 1);
+  const cdk = daysUntil(cd), cdVal = cdk<=0 ? f.bal[0] : (cdk>f.H ? null : f.bal[cdk]);
   const ld=lastDebtDate(), borcsuz = f.flat ? (ld && ld>f.flat ? ld : f.flat) : null;
   const ph=f.phases||[], today=spentToday(), avg=rate.v;
   const cmp = !avg ? '' : today===0 ? '' : today<=avg*0.9 ? ' · ortalamanın altında' : today>=avg*1.1 ? ' · ortalamanın üstünde' : ' · ortalaman kadar';
@@ -856,6 +869,7 @@ function renderCash(){
     <div class="box"><h2>Birikim</h2>
       <div class="kv"><span>Başlıyor</span><b>${f.firstSave? f.firstSave.m.toLocaleDateString('tr-TR',{month:'long',year:'numeric'}) : 'Plan döneminde yok'}</b></div>
       <div class="kv"><span>${f.months.length? f.months[f.months.length-1].d.toLocaleDateString('tr-TR',{month:'long'})+' sonu':'Dönem sonu'}</span><b class="${f.net[f.H]>=0?'pos':'neg'}">${fmt0(f.net[f.H])}</b></div>
+      <div class="kv"><span><button class="link" style="margin-top:0" onclick="pickCheckDate()">${cd.toLocaleDateString('tr-TR',{month:'long',year:'numeric'})} başı ›</button></span><b class="${cdVal==null?'neg':cdVal>=0?'pos':'neg'}">${cdVal==null?'dönem dışı':fmt0(cdVal)}</b></div>
       <details class="more"><summary>Ay ay</summary>
         ${f.months.map(x=>`<div class="kv"><span>${x.m.toLocaleDateString('tr-TR',{month:'short',year:'2-digit'})}</span><span><span class="note" style="margin-right:10px">${x.inc>=0?'+':''}${fmt0(x.inc)}</span><b class="${x.v>=0?'':'neg'}">${fmt0(x.v)}</b></span></div>`).join('')}
         <p class="note" style="margin:6px 0 12px">Ay sonunda elinde kalan, o ana kadar biriken ama henüz ödenmemiş kart borcu düşülerek. Günde ${fmt0(f.est)} harcama varsayımıyla; ortalamanı değiştirirsen bu tablo da değişir.</p>
