@@ -600,14 +600,14 @@ function dailyEstimate(){
   const tot = own.filter(e=>{ const d=parseIso(e.date); return d>=from && d<=today; }).reduce((a,e)=>a+e.amount,0);
   return tot/span;
 }
-// Plan dönemi: bilinen son gelire (veya borç taksitine) kadar + 30 gün; süresiz gelir varsa 180 gün
+// Plan dönemi: bilinen son gelire kadar + 30 gün; süresiz gelir varsa 180 gün
 function planHorizon(){
   const today=startOfDay(new Date()); let last=today;
   if(S.reg.some(r=>!r.end && (!r.start || r.start<=ym(addDays(today,60))))) return 180;
   const endDate = r => { const [y,m]=r.end.split('-').map(Number); return dayIn(y,m-1,r.day); };
   S.reg.forEach(r=>{ if(r.end){ const d=endDate(r); if(d>last) last=d; } });
   S.irr.forEach(r=>{ const d=parseIso(r.date); if(d>last) last=d; });
-  (S.regExp||[]).filter(r=>r.debt && r.end).forEach(r=>{ const d=endDate(r); if(d>last) last=d; });
+  // Borç taksitlerinin bitişi plan dönemini uzatmaz (gelirin bittikten sonrası tahmin edilemez); borçsuzluk tarihinde ayrıca hesaba katılır
   return Math.max(60, Math.min(365, daysUntil(last)+30));
 }
 // Günlük değişken harcama: gerçek ortalama (7+ gün kayıt varsa), yoksa kullanıcının tahmini
