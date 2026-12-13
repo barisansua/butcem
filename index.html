@@ -522,6 +522,8 @@ function dayPill(n){
 // Düzenli gelir o ay aktif mi? start/end "YYYY-MM"
 const ym = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
 const regActive = (r,d) => { const k = ym(d); return (!r.start || k>=r.start) && (!r.end || k<=r.end); };
+// Düzenli gelirin belirli bir aydaki tutarı: o ay için elle girilmiş tutar varsa onu, yoksa normal tutarı verir
+const regAmt = (r,d) => { const o=(r.over||{})[ym(d)]; return o!=null ? o : r.amount; };
 const trYm = s => { const [y,m]=s.split('-').map(Number); return new Date(y,m-1,1).toLocaleDateString('tr-TR',{month:'short',year:'numeric'}); };
 // İsteğe bağlı ekstre tutarı: en son kesilen ekstreye göre saklanır (c.stmts["YYYY-MM"])
 function lastStmtDate(c){ const t=startOfDay(new Date()); let d=dayIn(t.getFullYear(),t.getMonth(),c.stmtDay); if(d>t) d=dayIn(t.getFullYear(),t.getMonth()-1,c.stmtDay); return d; }
@@ -664,7 +666,7 @@ function monthsBetween(a,b){ const out=[]; let m=startOfMonth(a); while(m<=b){ o
 // (from, to] aralığındaki gelirler
 function incomeEvents(from, to){
   const ev=[];
-  S.reg.forEach(r=>monthsBetween(from,to).forEach(m=>{ const d=dayIn(m.getFullYear(),m.getMonth(),r.day); if(regActive(r,m) && d>from && d<=to) ev.push({d, a:r.amount, t:r.name}); }));
+  S.reg.forEach(r=>monthsBetween(from,to).forEach(m=>{ const d=dayIn(m.getFullYear(),m.getMonth(),r.day); if(regActive(r,m) && d>from && d<=to) ev.push({d, a:regAmt(r,m), t:r.name}); }));
   S.irr.forEach(r=>{ const d=parseIso(r.date); if(d>from && d<=to) ev.push({d, a:r.amount, t:r.name}); });
   return ev;
 }
@@ -847,7 +849,7 @@ function monthFlow(mDate, f){
   const ms=startOfMonth(mDate), msNext=new Date(mDate.getFullYear(),mDate.getMonth()+1,1);
   const dim=Math.round((msNext-ms)/86400000);
   let income=0;
-  S.reg.forEach(r=>{ if(regActive(r,mDate)) income+=r.amount; });
+  S.reg.forEach(r=>{ if(regActive(r,mDate)) income+=regAmt(r,mDate); });
   (S.irr||[]).forEach(r=>{ const d=parseIso(r.date); if(d>=ms && d<msNext) income+=r.amount; });
   let fixed=0;
   (S.regExp||[]).forEach(r=>{ if(regActive(r,mDate) && (!r.pay||r.pay==='cash')) fixed+=r.amount; });
@@ -1185,6 +1187,7 @@ function renderIncome(){
     <div class="row"><div class="grow"><div class="t">${esc(r.name)}</div>
       <div class="s">${regInfo(r)}</div></div>
       <span class="amt ${regEnded(r)?'':'pos'}">${fmt(r.amount)}</span>
+      <button class="icon" onclick="setRegMonth('${r.id}')" title="Aya özel tutar">📅</button>
       <button class="icon" onclick="editReg('${r.id}')">✏️</button>
       <button class="icon" onclick="delItem('reg','${r.id}')">🗑</button></div>`).join('')
     : '<div class="empty">Düzenli gelir yok.</div>';
@@ -1204,7 +1207,8 @@ function regInfo(r){
   if(regEnded(r)) return `Bitti (${range})`;
   const n = nextDay(r.day);
   const next = regActive(r,n) ? `sıradaki: ${trDate(n)}` : (r.start && ym(n) < r.start ? `${trYm(r.start)} başlıyor` : 'bitti');
-  return `Ayın ${r.day}. günü · ${next}${range?' · '+range:''}`;
+  const ovr = r.over && Object.keys(r.over).length ? ' · Aya özel: ' + Object.keys(r.over).sort().map(k=>`${trYm(k)} ${fmt(r.over[k])}`).join(', ') : '';
+  return `Ayın ${r.day}. günü · ${next}${range?' · '+range:''}${ovr}`;
 }
 
 function renderRexp(){
@@ -1299,10 +1303,26 @@ function payCard(id){
 document.getElementById('regForm').onsubmit = e => {
   e.preventDefault(); const o = formObj(e.target);
   const r = {id:o.id||uid(), name:o.name.trim(), amount:parseMoney(o.amount), day:clampDay(o.day), start:o.start||null, end:o.end||null};
+  const prev = S.reg.find(x=>x.id===r.id); if(prev && prev.over) r.over = prev.over; // aya özel tutarları koru
   if(r.start && r.end && r.end < r.start) return alert('Son ay, başlangıç ayından önce olamaz.');
   const i = S.reg.findIndex(x=>x.id===r.id); i>=0 ? S.reg[i]=r : S.reg.push(r);
   resetForm('regForm'); save();
 };
+function setRegMonth(id){
+  const r = S.reg.find(x=>x.id===id); if(!r) return;
+  const mo = prompt(`${r.name}: hangi ay için farklı tutar?\nYıl-Ay gir (örn: 2027-03)`, ym(new Date()));
+  if(mo===null) return;
+  const t = mo.trim(); if(!/^\d{4}-\d{1,2}$/.test(t)){ alert('Şöyle gir: 2027-03'); return; }
+  const [y,m] = t.split('-'); if(+m<1||+m>12){ alert('Ay 01-12 arası olmalı'); return; }
+  const key = `${y}-${m.padStart(2,'0')}`;
+  const cur = (r.over||{})[key];
+  const v = prompt(`${r.name} · ${trYm(key)}: o ayki tutar\nNormal tutar: ${fmt(r.amount)}\n(Normale döndürmek için boş bırak)`, cur!=null?String(cur).replace('.',','):'');
+  if(v===null) return;
+  r.over = r.over||{};
+  if(v.trim()==='') delete r.over[key]; else r.over[key] = parseMoney(v);
+  if(!Object.keys(r.over).length) delete r.over;
+  save();
+}
 function editReg(id){
   const r = S.reg.find(x=>x.id===id), F = document.getElementById('regForm'), f = F.elements;
   f.id.value=r.id; f.name.value=r.name; f.amount.value=r.amount; f.day.value=r.day; f.start.value=r.start||''; f.end.value=r.end||'';
