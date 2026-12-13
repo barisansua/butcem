@@ -135,7 +135,7 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
     <p class="note" id="sNot"></p>
   </div>
   <div class="box"><h2>Yaklaşanlar (30 gün)</h2><div id="upcoming"></div></div>
-  <div class="box"><h2>Bu ay kategoriler</h2><div id="cats"></div></div>
+  <div class="box"><h2>Kategoriler</h2><p class="note" style="margin-top:-6px">Bu ayın toplamı · günlük ortalama · son 3 ayın aylık ortalaması</p><div id="cats"></div></div>
 </section>
 
 <!-- KARTLAR -->
@@ -204,6 +204,35 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 
 <!-- HARCAMALAR -->
 <section id="v-harc" class="hidden">
+  <div class="seg"><button id="segExp" class="on" onclick="expTab('exp')">Harcamalar</button>
+    <button id="segRexp" onclick="expTab('rexp')">Düzenli giderler</button></div>
+  <div id="rexpWrap" class="hidden">
+    <div class="box"><h2>Düzenli giderler (her ay)</h2><div id="rexpList"></div></div>
+    <div class="box"><h2 id="rexpFormTitle">Düzenli gider ekle</h2>
+      <form id="rexpForm">
+        <input type="hidden" name="id">
+        <label>Ad<input name="name" required placeholder="ör. Yurt, Netflix, Ali'ye borç"></label>
+        <div class="two">
+          <label>Tutar (₺)<input name="amount" inputmode="decimal" required></label>
+          <label>Ayın kaçında<input name="day" type="number" min="1" max="31" required></label>
+        </div>
+        <div class="two">
+          <label>Kategori<select name="cat" id="rexpCat"></select></label>
+          <label>Ödeme<select name="pay" id="rexpPay"></select></label>
+        </div>
+        <div class="two">
+          <label>Başlangıç ayı<input name="start" type="month"></label>
+          <label>Son ay (boşsa süresiz)<input name="end" type="month"></label>
+        </div>
+        <label style="display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--text)">
+          <input type="checkbox" name="auto" style="width:20px;height:20px;flex:none"> Otomatik çekiliyor (Netflix gibi)</label>
+        <p class="note">Otomatik işaretliyse o gün gelince harcama kendiliğinden eklenir. İşaretli değilse Özet'te "Ödedim" düğmesiyle çıkar, basınca harcamalara eklenir.</p>
+        <div class="two"><button class="btn" type="submit">Kaydet</button>
+          <button class="btn ghost" type="button" onclick="resetForm('rexpForm')">Temizle</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="expWrap">
   <div class="box"><h2>Harcama ekle</h2>
     <form id="expForm">
       <div class="two">
@@ -226,6 +255,7 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
       <button class="icon" onclick="moveMonth(1)">▶</button>
     </div>
     <div id="expList"></div>
+  </div>
   </div>
 </section>
 
@@ -250,7 +280,8 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
     <p><b>Düzenli:</b> burs, maaş gibi her ay gelenler. Ayın kaçında geldiğini, istersen hangi aydan hangi aya kadar süreceğini yaz. <b>Düzensiz:</b> tek seferlik gelenler.</p>
 
     <h3>4. Harcamalarını gir 🧾</h3>
-    <p>Tutar, kategori ve nakit mi kart mı. Karttan seçersen tutar o kartın borcuna kendiliğinden eklenir.</p>
+    <p>Tutar, kategori ve nakit mi kart mı. Karttan seçersen tutar o kartın borcuna kendiliğinden eklenir. Özet'te her kategorinin günlük ortalamasını ve son 3 ayın aylık ortalamasını görürsün.</p>
+    <p><b>Düzenli giderler</b> (Harcama → Düzenli giderler): yurt, abonelik, borç taksiti gibi her ay ödediklerin. Otomatik çekilenler (Netflix gibi) günü gelince kendiliğinden eklenir; diğerleri Özet'te <b>Ödedim</b> düğmesiyle çıkar.</p>
 
     <h3>5. Özet'e bak 🏠</h3>
     <p>Bu ayın geliri, harcaması, toplam borcun ve önümüzdeki 30 günde yaklaşan ödemeler ile gelirler. Kırmızı = 3 gün ve altı, sarı = 7 gün ve altı.</p>
@@ -326,7 +357,7 @@ function load(){
   }catch(e){}
   return blank();
 }
-function blank(){ return {cards:[],reg:[],irr:[],exp:[],cats:DEFAULT_CATS.slice(),lastBackup:null}; }
+function blank(){ return {cards:[],reg:[],irr:[],exp:[],regExp:[],cats:DEFAULT_CATS.slice(),lastBackup:null}; }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ alert('Kaydedilemedi! Tarayıcı depolaması kapalı olabilir.'); }
@@ -377,6 +408,7 @@ const monthName = d => d.toLocaleDateString('tr-TR',{month:'long',year:'numeric'
 const sameMonth = (d,m) => d.getFullYear()===m.getFullYear() && d.getMonth()===m.getMonth();
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function dayPill(n){
+  if(n<0) return `<span class="pill p-red">${-n} gün geçti</span>`;
   if(n===0) return '<span class="pill p-red">Bugün</span>';
   if(n<=3) return `<span class="pill p-red">${n} gün</span>`;
   if(n<=7) return `<span class="pill p-amber">${n} gün</span>`;
@@ -409,6 +441,52 @@ function show(v){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v===v));
   window.scrollTo(0,0);
 }
+function expTab(t){
+  document.getElementById('rexpWrap').classList.toggle('hidden', t!=='rexp');
+  document.getElementById('expWrap').classList.toggle('hidden', t!=='exp');
+  document.getElementById('segRexp').classList.toggle('on', t==='rexp');
+  document.getElementById('segExp').classList.toggle('on', t==='exp');
+}
+// ---------- Düzenli giderler ----------
+// r.paid["YYYY-MM"] = o ay için eklenen harcamanın id'si
+const rexpDate = (r,m) => dayIn(m.getFullYear(), m.getMonth(), r.day);
+const rexpPaid = (r,m) => !!(r.paid||{})[ym(m)];
+function addRexpExpense(r, m, date){
+  const x = {id:uid(), amount:r.amount, date:iso(date), cat:r.cat||'Diğer', pay:r.pay||'cash', note:r.name, regId:r.id};
+  S.exp.push(x);
+  if(x.pay!=='cash'){ const c=S.cards.find(c=>c.id===x.pay); if(c) c.debt = Math.round((c.debt+x.amount)*100)/100; }
+  r.paid = r.paid||{}; r.paid[ym(m)] = x.id;
+}
+// Otomatik olanları günü gelince ekle (kaydedildiği aydan itibaren, geriye dönük değil)
+function processAutoRexp(){
+  const today = startOfDay(new Date()); let changed = false;
+  (S.regExp||[]).filter(r=>r.auto).forEach(r=>{
+    const from = [r.start, r.created].filter(Boolean).sort().pop() || ym(today);
+    let [y,mo] = from.split('-').map(Number), m = new Date(y,mo-1,1);
+    while(m <= today){
+      const d = rexpDate(r,m);
+      if(regActive(r,m) && d <= today && !rexpPaid(r,m)){ addRexpExpense(r,m,d); changed = true; }
+      m = new Date(m.getFullYear(), m.getMonth()+1, 1);
+    }
+  });
+  if(changed){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
+function payRexp(id, mk){
+  const r = S.regExp.find(x=>x.id===id); if(!r) return;
+  const [y,mo] = mk.split('-').map(Number);
+  addRexpExpense(r, new Date(y,mo-1,1), new Date());
+  save();
+}
+// Bu ay ödenmemiş düzenli giderlerin toplamı
+const rexpPending = m => (S.regExp||[]).filter(r=>regActive(r,m) && !rexpPaid(r,m)).reduce((a,r)=>a+r.amount,0);
+function rexpInfo(r){
+  const range = (r.start?trYm(r.start):'') + (r.start||r.end?' – ':'') + (r.end?trYm(r.end):(r.start?'süresiz':''));
+  if(regEnded(r)) return `Bitti (${range})`;
+  const m = startOfMonth(new Date());
+  const st = !regActive(r,m) ? (r.start && ym(m) < r.start ? `${trYm(r.start)} başlıyor` : '') : (rexpPaid(r,m) ? 'bu ay ödendi ✓' : `bu ay ödenmedi`);
+  return `Ayın ${r.day}. günü · ${r.pay==='cash'||!r.pay?'nakit':cardName(r.pay)}${r.auto?' · otomatik':''}${st?' · '+st:''}${range?' · '+range:''}`;
+}
+
 function incTab(t){
   document.getElementById('regWrap').classList.toggle('hidden', t!=='reg');
   document.getElementById('irrWrap').classList.toggle('hidden', t!=='irr');
@@ -432,6 +510,20 @@ function monthTotals(m){
   return {gelir:regSum+irrSum, gider:exps.reduce((a,e)=>a+e.amount,0), exps};
 }
 
+// Kategori istatistikleri: bu ay toplam, günlük ortalama, önceki 3 ayın aylık ortalaması
+function catStats(m){
+  const now = new Date();
+  const days = sameMonth(m, now) ? now.getDate() : new Date(m.getFullYear(), m.getMonth()+1, 0).getDate();
+  const cur = {}; monthTotals(m).exps.forEach(e=>cur[e.cat]=(cur[e.cat]||0)+e.amount);
+  // önceki 3 ay; sadece içinde en az bir harcama olan aylar sayılır
+  const prev = [1,2,3].map(k=>new Date(m.getFullYear(), m.getMonth()-k, 1)).filter(pm=>S.exp.some(e=>sameMonth(parseIso(e.date),pm)));
+  const cats = new Set(Object.keys(cur));
+  return [...cats].map(c=>{
+    const avg3 = prev.length ? prev.reduce((a,pm)=>a+S.exp.filter(e=>e.cat===c && sameMonth(parseIso(e.date),pm)).reduce((x,e)=>x+e.amount,0),0)/prev.length : null;
+    return {cat:c, total:cur[c]||0, daily:(cur[c]||0)/days, avg3};
+  }).sort((a,b)=>b.total-a.total);
+}
+
 function renderSummary(){
   const t = monthTotals(viewMonth);
   const borc = S.cards.reduce((a,c)=>a+c.debt,0);
@@ -440,7 +532,10 @@ function renderSummary(){
   document.getElementById('sGider').textContent = fmt(t.gider);
   const f = document.getElementById('sFark'); f.textContent = fmt(fark); f.className = fark>=0?'pos':'neg';
   document.getElementById('sBorc').textContent = fmt(borc);
-  document.getElementById('sNot').textContent = S.reg.length ? 'Gelir: bu ay geçerli düzenli gelirler + bu aydaki düzensiz gelirler.' : '';
+  const pend = rexpPending(viewMonth);
+  document.getElementById('sNot').innerHTML = (pend>0
+      ? `Bu ay ödenecek düzenli gider: <b class="neg">${fmt(pend)}</b> → ay sonu tahmini: <b class="${fark-pend>=0?'pos':'neg'}">${fmt(fark-pend)}</b><br>` : '')
+    + (S.reg.length ? 'Gelir: bu ay geçerli düzenli gelirler + bu aydaki düzensiz gelirler.' : '');
 
   // Yaklaşanlar
   const items = [];
@@ -454,20 +549,28 @@ function renderSummary(){
   });
   S.reg.forEach(r=>{ const d=nextDay(r.day); if(regActive(r,d) && daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
   S.irr.forEach(r=>{ const d=parseIso(r.date); const n=daysUntil(d); if(n>=0&&n<=30) items.push({d, t:r.name, s:'Düzensiz gelir', a:r.amount}); });
+  // Düzenli giderler: bu ay ve gelecek ay, ödenmemiş olanlar (geçmiş ama ödenmemişler "gün geçti" olarak)
+  const m0 = startOfMonth(new Date());
+  (S.regExp||[]).forEach(r=>[m0, new Date(m0.getFullYear(), m0.getMonth()+1, 1)].forEach(m=>{
+    const d = rexpDate(r,m), n = daysUntil(d);
+    if(regActive(r,m) && !rexpPaid(r,m) && n<=30 && (n>=0 || sameMonth(m,m0)))
+      items.push({d, t:r.name, s:'Düzenli gider'+(r.auto?' · otomatik':''), a:-r.amount, pay: r.auto?null:`payRexp('${r.id}','${ym(m)}')`});
+  }));
   items.sort((a,b)=>a.d-b.d);
   document.getElementById('upcoming').innerHTML = items.length ? items.map(i=>`
     <div class="row"><div class="grow"><div class="t">${esc(i.t)}</div>
       <div class="s">${trDate(i.d)}${i.s?' · '+esc(i.s):''}</div></div>
       ${i.a!=null && i.a!==0 ? `<span class="amt ${i.a<0?'neg':'pos'}">${fmt(Math.abs(i.a))}</span>`:''}
-      ${dayPill(daysUntil(i.d))}</div>`).join('')
+      <div style="display:grid;gap:4px;justify-items:end">${dayPill(daysUntil(i.d))}${i.pay?`<button class="btn small" onclick="${i.pay}">Ödedim</button>`:''}</div></div>`).join('')
     : '<div class="empty">Önümüzdeki 30 günde bir şey yok. Kart veya gelir ekleyince burada görünür.</div>';
 
   // Kategoriler
-  const by = {}; t.exps.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.amount);
-  const arr = Object.entries(by).sort((a,b)=>b[1]-a[1]); const max = arr.length?arr[0][1]:1;
-  document.getElementById('cats').innerHTML = arr.length ? arr.map(([k,v])=>`
-    <div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span class="amt">${fmt(v)}</span></div>
-    <div class="bar"><i style="width:${(v/max*100).toFixed(1)}%"></i></div></div>`).join('')
+  const st = catStats(viewMonth);
+  const max = st.length ? Math.max(...st.map(x=>x.total)) : 1;
+  document.getElementById('cats').innerHTML = st.length ? st.map(x=>`
+    <div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(x.cat)}</b><span class="amt">${fmt(x.total)}</span></div>
+    <div class="bar"><i style="width:${(x.total/max*100).toFixed(1)}%"></i></div>
+    <div class="s" style="color:var(--muted);font-size:12px;margin-top:3px">Günlük ort. ${fmt(x.daily)}${x.avg3?' · son 3 ay ort. '+fmt(x.avg3)+'/ay':''}</div></div>`).join('')
     : '<div class="empty">Bu ay harcama yok.</div>';
 }
 
@@ -520,7 +623,23 @@ function regInfo(r){
   return `Ayın ${r.day}. günü · ${next}${range?' · '+range:''}`;
 }
 
+function renderRexp(){
+  const rc = document.getElementById('rexpCat'), rp = document.getElementById('rexpPay'), cv = rc.value, pv = rp.value;
+  rc.innerHTML = S.cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  rp.innerHTML = '<option value="cash">Nakit / banka kartı</option>' + S.cards.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  if(S.cats.includes(cv)) rc.value = cv; else if(S.cats.includes('Fatura')) rc.value = 'Fatura';
+  if([...rp.options].some(o=>o.value===pv)) rp.value = pv;
+  const L = S.regExp||[];
+  document.getElementById('rexpList').innerHTML = L.length ? L.slice().sort((a,b)=>a.day-b.day).map(r=>`
+    <div class="row"><div class="grow"><div class="t">${esc(r.name)}</div><div class="s">${rexpInfo(r)}</div></div>
+      <span class="amt ${regEnded(r)?'':'neg'}">${fmt(r.amount)}</span>
+      <button class="icon" onclick="editRexp('${r.id}')">✏️</button>
+      <button class="icon" onclick="delItem('regExp','${r.id}')">🗑</button></div>`).join('')
+    : '<div class="empty">Düzenli gider yok. Yurt, abonelik, birine olan borç taksiti gibi her ay ödediklerini ekle.</div>';
+}
+
 function renderExpenses(){
+  renderRexp();
   // Seçim kutuları
   const catSel = document.getElementById('catSel'), paySel = document.getElementById('paySel');
   const cv = catSel.value, pv = paySel.value;
@@ -567,7 +686,7 @@ function renderSettings(){
 function formObj(f){ return Object.fromEntries(new FormData(f).entries()); }
 function resetForm(id){
   const f = document.getElementById(id); f.reset(); f.querySelector('[name=id]') && (f.querySelector('[name=id]').value='');
-  const titles = {cardForm:['cardFormTitle','Kart ekle'], regForm:['regFormTitle','Düzenli gelir ekle'], irrForm:['irrFormTitle','Düzensiz gelir ekle']};
+  const titles = {rexpForm:['rexpFormTitle','Düzenli gider ekle'], cardForm:['cardFormTitle','Kart ekle'], regForm:['regFormTitle','Düzenli gelir ekle'], irrForm:['irrFormTitle','Düzensiz gelir ekle']};
   if(titles[id]) document.getElementById(titles[id][0]).textContent = titles[id][1];
 }
 const clampDay = v => Math.min(31, Math.max(1, parseInt(v)||1));
@@ -617,6 +736,24 @@ function editIrr(id){
   document.getElementById('irrFormTitle').textContent = 'Düzensiz geliri düzenle'; F.scrollIntoView({behavior:'smooth'});
 }
 
+document.getElementById('rexpForm').onsubmit = e => {
+  e.preventDefault(); const o = formObj(e.target);
+  const old = (S.regExp||[]).find(x=>x.id===o.id);
+  const r = {id:o.id||uid(), name:o.name.trim(), amount:parseMoney(o.amount), day:clampDay(o.day), cat:o.cat, pay:o.pay,
+             start:o.start||null, end:o.end||null, auto:!!o.auto, paid: old?old.paid||{}:{}, created: old?old.created:ym(new Date())};
+  if(r.amount<=0) return alert('Tutar gir.');
+  if(r.start && r.end && r.end < r.start) return alert('Son ay, başlangıç ayından önce olamaz.');
+  S.regExp = S.regExp||[];
+  const i = S.regExp.findIndex(x=>x.id===r.id); i>=0 ? S.regExp[i]=r : S.regExp.push(r);
+  resetForm('rexpForm'); processAutoRexp(); save();
+};
+function editRexp(id){
+  const r = S.regExp.find(x=>x.id===id), F = document.getElementById('rexpForm'), f = F.elements;
+  f.id.value=r.id; f.name.value=r.name; f.amount.value=r.amount; f.day.value=r.day; f.cat.value=r.cat||'Diğer'; f.pay.value=r.pay||'cash';
+  f.start.value=r.start||''; f.end.value=r.end||''; f.auto.checked=!!r.auto;
+  document.getElementById('rexpFormTitle').textContent = 'Düzenli gideri düzenle'; F.scrollIntoView({behavior:'smooth'});
+}
+
 document.getElementById('expForm').onsubmit = e => {
   e.preventDefault(); const o = formObj(e.target);
   const x = {id:uid(), amount:parseMoney(o.amount), date:o.date, cat:o.cat, pay:o.pay, note:o.note.trim()};
@@ -630,6 +767,9 @@ function delExp(id){
   const x = S.exp.find(e=>e.id===id); if(!x || !confirm('Bu harcama silinsin mi?')) return;
   if(x.pay!=='cash'){ const c=S.cards.find(c=>c.id===x.pay);
     if(c && confirm('Bu tutar kart borcundan da düşülsün mü?')) c.debt = Math.max(0, Math.round((c.debt-x.amount)*100)/100); }
+  if(x.regId){ const r=(S.regExp||[]).find(r=>r.id===x.regId);
+    if(r && r.paid) Object.keys(r.paid).forEach(k=>{ if(r.paid[k]===id) delete r.paid[k]; });
+    if(r && r.auto) alert('Bu otomatik bir düzenli giderdi. Tekrar eklenmemesi için düzenli giderden "otomatik" işaretini kaldır ya da gideri sil.'); }
   S.exp = S.exp.filter(e=>e.id!==id); save();
 }
 function delItem(list,id){ if(!confirm('Silinsin mi?')) return; S[list] = S[list].filter(x=>x.id!==id); save(); }
@@ -668,11 +808,16 @@ function buildText(){
   L.push('', 'DÜZENSİZ GELİRLER:');
   if(!S.irr.length) L.push('- yok');
   S.irr.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>L.push(`- ${r.date} ${r.name}: ${fmt(r.amount)}`));
+  L.push('', 'DÜZENLİ GİDERLER:');
+  if(!(S.regExp||[]).length) L.push('- yok');
+  (S.regExp||[]).forEach(r=>L.push(`- ${r.name} (${r.cat||'Diğer'}): ${fmt(r.amount)}, ${rexpInfo(r)}`));
   L.push('', 'HARCAMALAR:');
   if(!S.exp.length) L.push('- yok');
   S.exp.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>L.push(`- ${e.date} ${e.cat}${e.note?' ('+e.note+')':''}: ${fmt(e.amount)}, ${e.pay==='cash'?'nakit':cardName(e.pay)}`));
   const t = monthTotals(startOfMonth(now));
-  L.push('', `BU AY: gelir ${fmt(t.gelir)}, harcama ${fmt(t.gider)}, fark ${fmt(t.gelir-t.gider)}`);
+  L.push('', `BU AY: gelir ${fmt(t.gelir)}, harcama ${fmt(t.gider)}, fark ${fmt(t.gelir-t.gider)}, ödenecek düzenli gider ${fmt(rexpPending(startOfMonth(now)))}`);
+  const cs = catStats(startOfMonth(now));
+  if(cs.length){ L.push('KATEGORİLER (bu ay):'); cs.forEach(x=>L.push(`- ${x.cat}: ${fmt(x.total)}, günlük ort. ${fmt(x.daily)}${x.avg3?', son 3 ay ort. '+fmt(x.avg3)+'/ay':''}`)); }
   L.push('', 'Aşağıdaki blok geri yükleme içindir, değiştirme:', TAG_A, JSON.stringify(S), TAG_B);
   return L.join('\n');
 }
@@ -721,10 +866,11 @@ function wipe(){
 }
 
 takeDailySnap();
+processAutoRexp();
 render();
 // Gece yarısı geçince günleri yenile
 setInterval(render, 60*60*1000);
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ takeDailySnap(); render(); } });
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ takeDailySnap(); processAutoRexp(); render(); } });
 
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
