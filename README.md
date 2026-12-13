@@ -20,6 +20,10 @@ Bütçem bu yüzden yapıldı: basit, Türkçe, verin sadece sende.
 
 | | |
 |---|---|
+| 🎯 **Hedef: borçsuzluk** | Borçlarının biteceği gün, bakiyenin kalıcı olarak artıya geçtiği "düzlük" günü ve **bugün ne kadar harcayabileceğin**. Sınır, sıkışık dönemlere göre parça parça hesaplanır; altında hesaba dayalı öneriler var. |
+| 🧭 **Kurulum sihirbazı** | İlk açılışta 7 adım: elindeki para, kartlar, diğer borçlar, gelirler, sabit giderler, günlük harcama tahminin. |
+| ➕ **Hızlı ekleme** | Sağ alttaki + ile 3 dokunuşta harcama: tutar, kategori, nasıl ödedin. |
+| 📋 **Ay karnesi** | Yemeğe ve diğer harcamalara günde ne kadar gittiğini, kendi tahmininle karşılaştırır. |
 | 🏠 **Özet** | Ay ay gelir, harcama, fark ve toplam kart borcu. Önümüzdeki 30 günün ekstre kesimleri, son ödemeleri ve gelirleri, kaç gün kaldığıyla birlikte (3 gün ve altı kırmızı, 7 gün ve altı sarı). |
 | 💳 **Kartlar** | Borç, limit, ekstre kesim günü, son ödeme günü. İstersen o ayki ekstre tutarını da girersin; son ödemede o rakam görünür. "Ödeme yaptım" ile borç düşer. |
 | 💰 **Gelirler** | Düzenli (burs, maaş: ayın kaçında, hangi aydan hangi aya kadar) ve düzensiz (tek seferlik) gelirler ayrı ayrı. |
