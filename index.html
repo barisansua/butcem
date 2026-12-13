@@ -79,6 +79,11 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
 .mnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .mnav b{font-size:16px}
 .hidden{display:none}
+.big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.verdict{border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+.v-ok{background:var(--green-soft);color:var(--green)} .v-bad{background:var(--red-soft);color:var(--red)} .v-mid{background:var(--amber-soft);color:var(--amber)}
+.verdict b{font-size:16px}
+svg.fc text{font-size:10px;fill:var(--muted)}
 .link{border:0;background:none;padding:0;margin-top:4px;color:var(--accent);font:inherit;font-size:13px;font-weight:600;text-align:left}
 </style>
 </head>
@@ -120,17 +125,19 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
       <button class="btn small" onclick="exportData()">Yedekle</button>
     </div>
   </div>
+  <div class="box" id="cashBox"></div>
   <div class="box">
+    <h2 style="margin-bottom:6px">Aylık özet</h2>
     <div class="mnav">
       <button class="icon" onclick="moveMonth(-1)">◀</button>
       <b id="mLabel"></b>
       <button class="icon" onclick="moveMonth(1)">▶</button>
     </div>
     <div class="grid">
-      <div class="stat"><small>Gelir</small><b class="pos" id="sGelir"></b></div>
+      <div class="stat"><small>Gelir (beklenen)</small><b class="pos" id="sGelir"></b></div>
       <div class="stat"><small>Harcama</small><b class="neg" id="sGider"></b></div>
       <div class="stat"><small>Fark</small><b id="sFark"></b></div>
-      <div class="stat"><small>Toplam kart borcu</small><b class="neg" id="sBorc"></b></div>
+      <div class="stat"><small>Ödenecek düzenli gider</small><b class="neg" id="sBorc"></b></div>
     </div>
     <p class="note" id="sNot"></p>
   </div>
@@ -283,10 +290,13 @@ input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:1
     <p>Tutar, kategori ve nakit mi kart mı. Karttan seçersen tutar o kartın borcuna kendiliğinden eklenir. Özet'te her kategorinin günlük ortalamasını ve son 3 ayın aylık ortalamasını görürsün.</p>
     <p><b>Düzenli giderler</b> (Harcama → Düzenli giderler): yurt, abonelik, borç taksiti gibi her ay ödediklerin. Otomatik çekilenler (Netflix gibi) günü gelince kendiliğinden eklenir; diğerleri Özet'te <b>Ödedim</b> düğmesiyle çıkar.</p>
 
-    <h3>5. Özet'e bak 🏠</h3>
+    <h3>5. Elindeki parayı gir 💵</h3>
+    <p>Özet'in en üstünde bir kere <b>Elimdeki parayı gir</b> (banka + nakit, kart borcu hariç). Uygulama sonra gelirleri, nakit harcamaları ve kart ödemelerini ekleyip düşerek tahmini bakiyeni tutar, önümüzdeki 60 günü gün gün hesaplar: en düşük noktaya ne zaman düşeceğini ve <b>günde en fazla ne kadar harcayabileceğini</b> gösterir. Ara ara gerçek bakiyene bakıp <b>Düzelt</b>.</p>
+
+    <h3>6. Özet'e bak 🏠</h3>
     <p>Bu ayın geliri, harcaması, toplam borcun ve önümüzdeki 30 günde yaklaşan ödemeler ile gelirler. Kırmızı = 3 gün ve altı, sarı = 7 gün ve altı.</p>
 
-    <h3>6. Yedek al 💾</h3>
+    <h3>7. Yedek al 💾</h3>
     <p>Ayarlar → <b>Yedekle</b> → <b>Dosyalara Kaydet</b> → iCloud Drive. Telefon değişirse <b>Geri yükle</b> ile o dosyayı seç. Uygulama ayrıca her gün kendi içinde kopya alır; yanlışlıkla bir şey silersen Ayarlar → <b>Otomatik kopyalar</b>'dan geri dön.</p>
 
     <h3>Yapay zekaya sor 🤖</h3>
@@ -357,7 +367,7 @@ function load(){
   }catch(e){}
   return blank();
 }
-function blank(){ return {cards:[],reg:[],irr:[],exp:[],regExp:[],cats:DEFAULT_CATS.slice(),lastBackup:null}; }
+function blank(){ return {cards:[],reg:[],irr:[],exp:[],regExp:[],payments:[],cash:null,cats:DEFAULT_CATS.slice(),lastBackup:null}; }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ alert('Kaydedilemedi! Tarayıcı depolaması kapalı olabilir.'); }
@@ -421,6 +431,8 @@ const trYm = s => { const [y,m]=s.split('-').map(Number); return new Date(y,m-1,
 // İsteğe bağlı ekstre tutarı: en son kesilen ekstreye göre saklanır (c.stmts["YYYY-MM"])
 function lastStmtDate(c){ const t=startOfDay(new Date()); let d=dayIn(t.getFullYear(),t.getMonth(),c.stmtDay); if(d>t) d=dayIn(t.getFullYear(),t.getMonth()-1,c.stmtDay); return d; }
 const curStmt = c => (c.stmts||{})[ym(lastStmtDate(c))];
+// Son kesilen ekstrenin son ödeme tarihi (kesimden sonraki ilk "ayın X'i")
+function stmtDue(c, cut=lastStmtDate(c)){ let d=dayIn(cut.getFullYear(),cut.getMonth(),c.dueDay); if(d<=cut) d=dayIn(cut.getFullYear(),cut.getMonth()+1,c.dueDay); return d; }
 function setStmt(id){
   const c = S.cards.find(x=>x.id===id), d = lastStmtDate(c), cur = curStmt(c);
   const v = prompt(`${c.name}: ${trDate(d)} tarihli ekstrenin tutarı (silmek için boş bırak)`, cur!=null?String(cur).replace('.',','):'');
@@ -452,7 +464,7 @@ function expTab(t){
 const rexpDate = (r,m) => dayIn(m.getFullYear(), m.getMonth(), r.day);
 const rexpPaid = (r,m) => !!(r.paid||{})[ym(m)];
 function addRexpExpense(r, m, date){
-  const x = {id:uid(), amount:r.amount, date:iso(date), cat:r.cat||'Diğer', pay:r.pay||'cash', note:r.name, regId:r.id};
+  const x = {id:uid(), ts:Date.now(), amount:r.amount, date:iso(date), cat:r.cat||'Diğer', pay:r.pay||'cash', note:r.name, regId:r.id};
   S.exp.push(x);
   if(x.pay!=='cash'){ const c=S.cards.find(c=>c.id===x.pay); if(c) c.debt = Math.round((c.debt+x.amount)*100)/100; }
   r.paid = r.paid||{}; r.paid[ym(m)] = x.id;
@@ -524,14 +536,146 @@ function catStats(m){
   }).sort((a,b)=>b.total-a.total);
 }
 
+// ================= NAKİT AKIŞI TAHMİNİ =================
+// Mantık: "elindeki para" bir tarihte girilir. Sonrasında gelen gelirler eklenir, nakit harcamalar ve kart ödemeleri düşülür.
+// Gelecek 60 gün için: gelirler, nakit düzenli giderler ve kart ekstre ödemeleri (son ödeme gününde, tamamı) gün gün işlenir.
+const H = 60;
+const addDays = (d,k) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+k);
+function monthsBetween(a,b){ const out=[]; let m=startOfMonth(a); while(m<=b){ out.push(m); m=new Date(m.getFullYear(), m.getMonth()+1, 1); } return out; }
+// (from, to] aralığındaki gelirler
+function incomeEvents(from, to){
+  const ev=[];
+  S.reg.forEach(r=>monthsBetween(from,to).forEach(m=>{ const d=dayIn(m.getFullYear(),m.getMonth(),r.day); if(regActive(r,m) && d>from && d<=to) ev.push({d, a:r.amount, t:r.name}); }));
+  S.irr.forEach(r=>{ const d=parseIso(r.date); if(d>from && d<=to) ev.push({d, a:r.amount, t:r.name}); });
+  return ev;
+}
+function cashNow(){
+  if(!S.cash) return null;
+  const today=startOfDay(new Date()), bd=parseIso(S.cash.date), bts=S.cash.ts||0;
+  let v = S.cash.amount;
+  incomeEvents(bd, today).forEach(e=>v+=e.a);
+  S.exp.forEach(e=>{ if(e.pay!=='cash') return; const d=parseIso(e.date);
+    if(d<=today && d>=bd && (e.ts ? e.ts>bts : d>bd)) v-=e.amount; });
+  (S.payments||[]).forEach(p=>{ if(p.ts>bts) v-=p.amount; });
+  return Math.round(v*100)/100;
+}
+// Son 30 günde düzenli olmayan harcamaların günlük ortalaması (en az 7 günlük kayıt yoksa null)
+function dailyEstimate(){
+  const today=startOfDay(new Date()), from=addDays(today,-29);
+  const own = S.exp.filter(e=>!e.regId); if(!own.length) return null;
+  const first = own.map(e=>parseIso(e.date)).sort((a,b)=>a-b)[0];
+  const span = Math.min(30, daysUntil(today)-daysUntil(first)+1); if(span<7) return null;
+  const tot = own.filter(e=>{ const d=parseIso(e.date); return d>=from && d<=today; }).reduce((a,e)=>a+e.amount,0);
+  return tot/span;
+}
+function forecast(){
+  const c0 = cashNow(); if(c0==null) return null;
+  const today=startOfDay(new Date()), end=addDays(today,H);
+  const delta=Array(H+1).fill(0), why=Array.from({length:H+1},()=>[]);
+  const put=(d,a,t)=>{ const k=Math.max(0,daysUntil(d)); if(k>H) return; delta[k]+=a; why[k].push({a,t}); };
+  incomeEvents(today,end).forEach(e=>put(e.d,e.a,e.t));
+  // düzenli giderler
+  const charges={}; // kartId -> [{d,a}]
+  const m0=startOfMonth(today);
+  (S.regExp||[]).forEach(r=>monthsBetween(today,end).forEach(m=>{
+    if(!regActive(r,m) || rexpPaid(r,m)) return;
+    let d=rexpDate(r,m);
+    if(d<=today){ if(!sameMonth(m,m0) || r.auto) return; d=today; } // bu ay günü geçmiş, ödenmemiş: bugün ödenecek say
+    if(!r.pay || r.pay==='cash') put(d,-r.amount,r.name);
+    else (charges[r.pay]=charges[r.pay]||[]).push({d,a:r.amount});
+  }));
+  // kart ekstreleri: son ödeme gününde ekstrenin tamamı ödenir varsayımı
+  S.cards.forEach(c=>{
+    const L=lastStmtDate(c);
+    const dueAfter = cut => stmtDue(c,cut);
+    const paidSince = (S.payments||[]).filter(p=>p.card===c.id && parseIso(p.date)>=L).reduce((a,p)=>a+p.amount,0);
+    let remaining=c.debt;
+    const due1=dueAfter(L);
+    if(due1>=today){
+      const st=curStmt(c), amt=Math.max(0,(st!=null?st:c.debt)-paidSince);
+      if(amt>0) put(due1,-amt,`${c.name} ekstresi`);
+      remaining=Math.max(0,c.debt-amt);
+    }
+    let prev=L, cut=dayIn(L.getFullYear(),L.getMonth()+1,c.stmtDay);
+    while(cut<=end){
+      const amt = remaining + (charges[c.id]||[]).filter(x=>x.d>prev && x.d<=cut).reduce((a,x)=>a+x.a,0);
+      const due=dueAfter(cut);
+      if(amt>0 && due<=end) put(due,-amt,`${c.name} ekstresi`+(remaining>0&&prev===L?' (kalan borç)':''));
+      remaining=0; prev=cut; cut=dayIn(cut.getFullYear(),cut.getMonth()+1,c.stmtDay);
+    }
+  });
+  const est=dailyEstimate()||0;
+  const bal0=[], bal=[]; let a0=c0, a1=c0;
+  for(let k=0;k<=H;k++){ a0+=delta[k]; a1+=delta[k]-(k>0?est:0); bal0.push(a0); bal.push(a1); }
+  const minIdx = arr => arr.reduce((mi,v,i)=>v<arr[mi]?i:mi,0);
+  const i0=minIdx(bal0), i1=minIdx(bal);
+  // Güvenli günlük harcama: her gün x harcarsan hiçbir gün eksiye düşmeyecek en büyük x = min_k bal0[k]/k
+  let safe=Infinity; for(let k=1;k<=H;k++) safe=Math.min(safe, bal0[k]/k);
+  if(bal0[0]<0) safe=0;
+  return {c0, est, bal0, bal, min0:{v:bal0[i0], d:addDays(today,i0), why:why[i0]}, min:{v:bal[i1], d:addDays(today,i1)}, safe:Math.max(0,safe), why};
+}
+function setCash(){
+  const cur = cashNow();
+  const v = prompt('Banka hesapların + cebindeki nakit şu an toplam ne kadar?\n(Kredi kartı borcu hariç. Bugün gelen gelirler dahil.)', cur!=null?String(cur).replace('.',','):'');
+  if(v===null || v.trim()==='') return;
+  S.cash = {amount:parseMoney(v), date:iso(new Date()), ts:Date.now()}; save();
+}
+function fcChart(f){
+  const W=340, Hh=120, pad=18, vals=f.bal, lo=Math.min(0,...vals), hi=Math.max(...vals,1);
+  const x=k=>pad+(W-2*pad)*k/H, y=v=>8+(Hh-28)*(1-(v-lo)/(hi-lo||1));
+  const pts=vals.map((v,k)=>`${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const mi=daysUntil(f.min.d), today=startOfDay(new Date());
+  return `<svg class="fc" viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="60 günlük bakiye tahmini">
+    <line x1="${pad}" x2="${W-pad}" y1="${y(0)}" y2="${y(0)}" stroke="var(--red)" stroke-dasharray="3 3" stroke-width="1"/>
+    <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(mi)}" cy="${y(f.min.v)}" r="4" fill="${f.min.v<0?'var(--red)':'var(--accent)'}"/>
+    <text x="${pad}" y="${Hh-4}">Bugün</text>
+    <text x="${x(30)}" y="${Hh-4}" text-anchor="middle">${trDate(addDays(today,30))}</text>
+    <text x="${W-pad}" y="${Hh-4}" text-anchor="end">${trDate(addDays(today,60))}</text>
+    <text x="${W-pad}" y="${y(0)-3}" text-anchor="end">0</text>
+  </svg>`;
+}
+function renderCash(){
+  const el=document.getElementById('cashBox');
+  if(!S.cash){
+    el.innerHTML=`<h2>Paran yetecek mi?</h2>
+      <p class="note">Uygulamanın bunu hesaplayabilmesi için bir kere elindeki parayı girmen lazım: banka hesapların + cebindeki nakit (kart borcu hariç). Sonrasında gelirleri, nakit harcamaları ve kart ödemelerini kendisi takip eder.</p>
+      <button class="btn" style="width:100%" onclick="setCash()">Elimdeki parayı gir</button>`;
+    return;
+  }
+  const f=forecast(), borc=S.cards.reduce((a,c)=>a+c.debt,0);
+  let verdict;
+  if(f.min0.v<0){
+    const reasons=f.min0.why.filter(w=>w.a<0).sort((a,b)=>a.a-b.a).slice(0,2).map(w=>`${esc(w.t)} ${fmt(-w.a)}`).join(', ');
+    verdict=`<div class="verdict v-bad">⚠️ Hiç harcama yapmasan bile <b>${trDate(f.min0.d)}</b> tarihinde bakiyen <b>${fmt(f.min0.v)}</b> olur.${reasons?'<br>O gün: '+reasons:''}</div>`;
+  } else if(f.est && f.min.v<0){
+    verdict=`<div class="verdict v-mid">Günde en fazla <b>${fmt(f.safe)}</b> harcayabilirsin. Şu anki tempoyla (günde ${fmt(f.est)}) <b>${trDate(f.min.d)}</b> tarihinde bakiyen <b>${fmt(f.min.v)}</b> olur.</div>`;
+  } else {
+    verdict=`<div class="verdict v-ok">Günde en fazla <b>${fmt(f.safe)}</b> harcarsan önümüzdeki 60 günde hiç eksiye düşmezsin.${f.est?`<br>Şu anki tempon: günde ${fmt(f.est)} → en düşük ${fmt(f.min.v)} (${trDate(f.min.d)})`:''}</div>`;
+  }
+  el.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div><div class="note">Şu an elinde (tahmini)</div><div class="big ${f.c0<0?'neg':''}">${fmt(f.c0)}</div></div>
+      <button class="btn small ghost" onclick="setCash()">Düzelt</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <div class="stat"><small>Kart borcu</small><b class="neg">${fmt(borc)}</b></div>
+      <div class="stat"><small>Net (elindeki − borç)</small><b class="${f.c0-borc>=0?'pos':'neg'}">${fmt(f.c0-borc)}</b></div>
+    </div>
+    ${verdict}
+    ${fcChart(f)}
+    <p class="note" style="margin:6px 0 0">60 günlük tahmin. Varsayımlar: gelirler gününde gelir, kart ekstreleri son ödeme gününde tamamı ödenir${f.est?`, günde ${fmt(f.est)} harcama (son 30 gün ortalaman)`:', günlük harcama henüz bilinmiyor (7 gün harcama girince hesaba katılır)'}. Elindeki para ${trDate(parseIso(S.cash.date))} tarihinden beri güncellenmedi; gerçek bakiyen farklıysa <b>Düzelt</b>.</p>`;
+}
+
 function renderSummary(){
+  renderCash();
   const t = monthTotals(viewMonth);
   const borc = S.cards.reduce((a,c)=>a+c.debt,0);
   const fark = t.gelir - t.gider;
   document.getElementById('sGelir').textContent = fmt(t.gelir);
   document.getElementById('sGider').textContent = fmt(t.gider);
   const f = document.getElementById('sFark'); f.textContent = fmt(fark); f.className = fark>=0?'pos':'neg';
-  document.getElementById('sBorc').textContent = fmt(borc);
+  document.getElementById('sBorc').textContent = fmt(rexpPending(viewMonth));
   const pend = rexpPending(viewMonth);
   document.getElementById('sNot').innerHTML = (pend>0
       ? `Bu ay ödenecek düzenli gider: <b class="neg">${fmt(pend)}</b> → ay sonu tahmini: <b class="${fark-pend>=0?'pos':'neg'}">${fmt(fark-pend)}</b><br>` : '')
@@ -541,10 +685,10 @@ function renderSummary(){
   const items = [];
   S.cards.forEach(c=>{
     const due = nextDay(c.dueDay), st = nextDay(c.stmtDay);
-    const es = curStmt(c);
+    const es = stmtDue(c) >= startOfDay(new Date()) ? curStmt(c) : null; // ekstre tutarı sadece kendi son ödeme gününe aittir
     if(daysUntil(due)<=30) items.push(es!=null
-      ? {d:due, t:`${c.name} — son ödeme`, s:'Ekstre: '+fmt(es), a:-es, kind:'due'}
-      : {d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due'});
+      ? {d:due, t:`${c.name} — son ödeme`, s:'Ekstre: '+fmt(es), a:-es, kind:'due', pay:`payCard('${c.id}')`}
+      : {d:due, t:`${c.name} — son ödeme`, s: c.debt>0?'Borç: '+fmt(c.debt):'Borç yok', a:-c.debt, kind:'due', pay:c.debt>0?`payCard('${c.id}')`:null});
     if(daysUntil(st)<=30) items.push({d:st, t:`${c.name} — ekstre kesimi`, s:'', a:null, kind:'st'});
   });
   S.reg.forEach(r=>{ const d=nextDay(r.day); if(regActive(r,d) && daysUntil(d)<=30) items.push({d, t:r.name, s:'Düzenli gelir', a:r.amount}); });
@@ -709,7 +853,9 @@ function payCard(id){
   const v = prompt(`${c.name} için ödediğin tutar (tüm borç: ${fmt(c.debt)}${es!=null?', ekstre: '+fmt(es):''})`, String(def).replace('.',','));
   if(v===null) return;
   const a = parseMoney(v); if(a<=0) return;
-  c.debt = Math.max(0, Math.round((c.debt - a)*100)/100); save();
+  c.debt = Math.max(0, Math.round((c.debt - a)*100)/100);
+  S.payments = S.payments||[]; S.payments.push({id:uid(), ts:Date.now(), date:iso(new Date()), card:c.id, amount:a});
+  save();
 }
 
 document.getElementById('regForm').onsubmit = e => {
@@ -756,7 +902,7 @@ function editRexp(id){
 
 document.getElementById('expForm').onsubmit = e => {
   e.preventDefault(); const o = formObj(e.target);
-  const x = {id:uid(), amount:parseMoney(o.amount), date:o.date, cat:o.cat, pay:o.pay, note:o.note.trim()};
+  const x = {id:uid(), ts:Date.now(), amount:parseMoney(o.amount), date:o.date, cat:o.cat, pay:o.pay, note:o.note.trim()};
   if(x.amount<=0) return alert('Tutar gir.');
   S.exp.push(x);
   if(x.pay!=='cash'){ const c=S.cards.find(c=>c.id===x.pay); if(c) c.debt = Math.round((c.debt+x.amount)*100)/100; }
@@ -815,6 +961,9 @@ function buildText(){
   if(!S.exp.length) L.push('- yok');
   S.exp.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>L.push(`- ${e.date} ${e.cat}${e.note?' ('+e.note+')':''}: ${fmt(e.amount)}, ${e.pay==='cash'?'nakit':cardName(e.pay)}`));
   const t = monthTotals(startOfMonth(now));
+  if(S.cash){ const f=forecast();
+    L.push('', `ELİNDEKİ PARA (tahmini): ${fmt(f.c0)} (son güncelleme ${S.cash.date})`);
+    L.push(`60 GÜNLÜK TAHMİN: hiç harcama yapmasan en düşük ${fmt(f.min0.v)} (${trDate(f.min0.d)}); güvenli günlük harcama ${fmt(f.safe)}${f.est?`; şu anki tempo günde ${fmt(f.est)} → en düşük ${fmt(f.min.v)} (${trDate(f.min.d)})`:''}`); }
   L.push('', `BU AY: gelir ${fmt(t.gelir)}, harcama ${fmt(t.gider)}, fark ${fmt(t.gelir-t.gider)}, ödenecek düzenli gider ${fmt(rexpPending(startOfMonth(now)))}`);
   const cs = catStats(startOfMonth(now));
   if(cs.length){ L.push('KATEGORİLER (bu ay):'); cs.forEach(x=>L.push(`- ${x.cat}: ${fmt(x.total)}, günlük ort. ${fmt(x.daily)}${x.avg3?', son 3 ay ort. '+fmt(x.avg3)+'/ay':''}`)); }
