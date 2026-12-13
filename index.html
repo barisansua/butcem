@@ -167,6 +167,14 @@ details.dis .body{font-size:15px;color:var(--muted);padding:0 0 12px 22px;line-h
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block;margin-right:12px}
 .sumrow{display:flex;align-items:center;flex:1;min-width:0}
 .sumrow span{overflow:hidden;text-overflow:ellipsis}
+details.pmo>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0;border-top:.5px solid var(--line);font-size:17px}
+details.pmo>summary::-webkit-details-marker{display:none}
+details.pmo>summary::after{content:"›";color:#c7c7cc;font-size:24px;line-height:1;transition:transform .2s}
+details[open].pmo>summary::after{transform:rotate(90deg)}
+details.pmo:first-of-type>summary{border-top:0}
+.pmo .body{padding:2px 0 14px}
+.pmo .sub{padding:4px 0 4px 14px;border-top:0}
+.pmo .sub>span:first-child{color:var(--muted);font-size:14px}
 .mnav{margin:10px 0 2px}
 .mnav b{font-size:17px;font-weight:600}
 .icon{color:var(--accent)}
@@ -210,6 +218,12 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--
     <details class="more"><summary>Kategoriler</summary><div id="cats"></div></details>
     <details class="more"><summary>Açıklama</summary><p class="note" id="sNot" style="margin:0 0 12px"></p></details>
   </div>
+</section>
+
+<!-- AYLIK PLAN -->
+<section id="v-plan" class="hidden">
+  <div id="planHead"></div>
+  <div class="box"><h2>Ay ay</h2><p class="note" style="margin:-4px 0 6px">Her ayın geliri, gideri ve o ay birikime gideni. Ayrıntı için ayın üstüne bas.</p><div id="planList"></div></div>
 </section>
 
 <!-- KARTLAR -->
@@ -443,6 +457,7 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--
   <button data-v="ozet" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Özet</button>
   <button data-v="kart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>Borçlar</button>
   <button data-v="gelir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M8 13l4 4 4-4"/></svg>Gelir</button>
+  <button data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Plan</button>
   <button data-v="harc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Harcama</button>
   <button data-v="ayar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ayarlar</button>
 </nav>
@@ -525,6 +540,7 @@ const regActive = (r,d) => { const k = ym(d); return (!r.start || k>=r.start) &&
 // Düzenli gelirin belirli bir aydaki tutarı: o ay için elle girilmiş tutar varsa onu, yoksa normal tutarı verir
 const regAmt = (r,d) => { const o=(r.over||{})[ym(d)]; return o!=null ? o : r.amount; };
 const trYm = s => { const [y,m]=s.split('-').map(Number); return new Date(y,m-1,1).toLocaleDateString('tr-TR',{month:'short',year:'numeric'}); };
+const trMonthYear = d => d.toLocaleDateString('tr-TR',{month:'long',year:'numeric'});
 // İsteğe bağlı ekstre tutarı: en son kesilen ekstreye göre saklanır (c.stmts["YYYY-MM"])
 function lastStmtDate(c){ const t=startOfDay(new Date()); let d=dayIn(t.getFullYear(),t.getMonth(),c.stmtDay); if(d>t) d=dayIn(t.getFullYear(),t.getMonth()-1,c.stmtDay); return d; }
 const curStmt = c => (c.stmts||{})[ym(lastStmtDate(c))];
@@ -544,7 +560,7 @@ const cardName = id => (S.cards.find(c=>c.id===id)||{}).name || 'Silinmiş kart'
 
 // ---------- Görünüm ----------
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
-const TITLES={ozet:'Özet',kart:'Borçlar',gelir:'Gelir',harc:'Harcamalar',ayar:'Ayarlar',yardim:'Nasıl kullanılır',wiz:'Kurulum'};
+const TITLES={ozet:'Özet',kart:'Borçlar',gelir:'Gelir',plan:'Aylık plan',harc:'Harcamalar',ayar:'Ayarlar',yardim:'Nasıl kullanılır',wiz:'Kurulum'};
 function show(v){
   document.getElementById('ttl').textContent = TITLES[v]||'Bütçem';
   document.querySelector('nav').style.display = v==='wiz' ? 'none' : '';
@@ -634,7 +650,7 @@ function render(){
   document.getElementById('today').textContent = now.toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
   document.getElementById('mLabel').textContent = monthName(viewMonth);
   document.getElementById('mLabel2').textContent = monthName(viewMonth);
-  renderSummary(); renderCards(); renderIncome(); renderExpenses(); renderSettings();
+  renderSummary(); renderCards(); renderIncome(); renderExpenses(); renderSettings(); renderPlan();
 }
 
 function monthTotals(m){
@@ -844,23 +860,47 @@ function debtLeft(){ // kartlar + kalan borç taksitleri
 function spentToday(){ const t=iso(new Date()); return S.exp.filter(e=>!e.regId && e.date===t).reduce((a,e)=>a+e.amount,0); }
 // Bir ayın toplam geliri ve gideri. Gider: nakit sabit giderler + o aya düşen kart ekstreleri + günlük değişken harcama.
 // Bu ay için günlük harcama = bugüne kadar gerçekleşen + kalan günlerin tahmini; gelecek aylar tamamen tahmini.
+function renderPlan(){
+  const head=document.getElementById('planHead'), list=document.getElementById('planList');
+  if(!head||!list) return;
+  const f=forecast();
+  if(!f){ head.innerHTML=''; list.innerHTML='<div class="empty">Önce elindeki parayı ve gelirlerini gir.</div>'; return; }
+  const ld=lastDebtDate(), borcsuz=f.flat?(ld&&ld>f.flat?ld:f.flat):null;
+  const pt=(t,d)=>`<div class="tile"><small>${t}</small><b>${!d?'—':daysUntil(d)<=0?'Şimdi':trDate(d)}</b><span>${!d?'plan döneminde yok':daysUntil(d)<=0?'':daysUntil(d)+' gün sonra'}</span></div>`;
+  head.innerHTML=`<div class="tiles">${pt('Düzlüğe çıkış',f.flat)}${pt('Borçsuz',borcsuz)}</div>
+    <div class="box"><div class="kv"><span>Birikim başlıyor</span><b>${f.firstSave?trMonthYear(f.firstSave.m):'Plan döneminde yok'}</b></div>
+    <div class="kv"><span>Dönem sonu birikim</span><b class="${f.net[f.H]>=0?'pos':'neg'}">${fmt0(f.net[f.H])}</b></div></div>`;
+  list.innerHTML=f.months.map(mo=>{
+    const mf=monthFlow(mo.m,f), fark=mf.income-mf.expense, kalan=f.bal[daysUntil(mo.d)];
+    return `<details class="pmo"><summary><span class="sumrow"><span>${trMonthYear(mo.m)}${mf.cur?' <span class="note">(kalan)</span>':''}</span></span><span style="display:flex;align-items:baseline;gap:10px"><span class="note">${fark>0?'+':''}${fmt0(fark)}</span><b class="${kalan>=0?'pos':'neg'}">${fmt0(kalan)}</b></span></summary>
+      <div class="body">
+        <div class="kv"><span>Gelir</span><b class="pos">${fmt0(mf.income)}</b></div>
+        ${mf.incomeItems.map(i=>`<div class="kv sub"><span>${esc(i.name)}</span><span class="note">${fmt0(i.amount)}</span></div>`).join('')}
+        <div class="kv"><span>Gider</span><b>${fmt0(mf.expense)}</b></div>
+        ${mf.expItems.map(i=>`<div class="kv sub"><span>${esc(i.name)}</span><span class="note">${fmt0(i.amount)}</span></div>`).join('')}
+        <div class="kv sub"><span>Günlük harcama</span><span class="note">${mf.dailyDays} gün × ${fmt0(f.est)} = ${fmt0(mf.daily)}</span></div>
+        <div class="kv"><span>Birikime giden</span><b class="${fark>=0?'pos':'neg'}">${fark>0?'+':''}${fmt0(fark)}</b></div>
+        <div class="kv"><span>Ay sonu kalan</span><b class="${kalan>=0?'pos':'neg'}">${fmt0(kalan)}</b></div>
+      </div></details>`;
+  }).join('') || '<div class="empty">Gösterilecek ay yok.</div>';
+}
+// Bir ayın akışı, tahmin motorundan türetilir (tek kaynak → her şey birbirini tutar).
+// Bu ay için "bugünden ay sonuna" kalan gelir/gider; geçmiş günler zaten "Elinde"ye yansımıştır.
 function monthFlow(mDate, f){
-  const now=startOfDay(new Date()), cur=ym(mDate)===ym(now);
+  const today=startOfDay(new Date());
   const ms=startOfMonth(mDate), msNext=new Date(mDate.getFullYear(),mDate.getMonth()+1,1);
-  const dim=Math.round((msNext-ms)/86400000);
-  let income=0;
-  S.reg.forEach(r=>{ if(regActive(r,mDate)) income+=regAmt(r,mDate); });
-  (S.irr||[]).forEach(r=>{ const d=parseIso(r.date); if(d>=ms && d<msNext) income+=r.amount; });
-  let fixed=0;
-  (S.regExp||[]).forEach(r=>{ if(regActive(r,mDate) && (!r.pay||r.pay==='cash')) fixed+=r.amount; });
-  let cards=0;
-  if(f) for(let k=0;k<=f.H;k++){ const d=addDays(now,k); if(d>=ms && d<msNext) f.why[k].forEach(w=>{ if(w.a<0 && /ekstresi/.test(w.t)) cards+=-w.a; }); }
-  const est=spendRate().v;
-  let daily;
-  if(cur){ const spent=(S.exp||[]).filter(e=>!e.regId && parseIso(e.date)>=ms && parseIso(e.date)<=now).reduce((a,e)=>a+e.amount,0);
-    const rem=Math.max(0,Math.round((msNext-addDays(now,1))/86400000)); daily=spent+est*rem;
-  } else daily=est*dim;
-  return {income, expense:fixed+cards+daily, m:mDate};
+  const cur = ym(mDate)===ym(today);
+  const est = f?f.est:spendRate().v;
+  const incMap={}, expMap={}; let income=0, nonDaily=0, dailyDays=0;
+  if(f) for(let k=0;k<=f.H;k++){
+    const d=addDays(today,k); if(d<ms||d>=msNext) continue;
+    if(k>=1) dailyDays++;
+    f.why[k].forEach(w=>{ if(w.a>=0){ income+=w.a; incMap[w.t]=(incMap[w.t]||0)+w.a; } else { nonDaily+=-w.a; expMap[w.t]=(expMap[w.t]||0)+(-w.a); } });
+  }
+  const daily=est*dailyDays;
+  return {m:mDate, cur, income, expense:nonDaily+daily, nonDaily, daily, dailyDays,
+    incomeItems:Object.entries(incMap).map(([name,amount])=>({name,amount})),
+    expItems:Object.entries(expMap).map(([name,amount])=>({name,amount}))};
 }
 const fmt0 = n => new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY',maximumFractionDigits:0}).format(Math.round(n||0));
 function renderCash(){
@@ -875,7 +915,7 @@ function renderCash(){
   const cd = S.checkDate ? parseIso(S.checkDate) : new Date(new Date().getFullYear(), new Date().getMonth()+6, 1);
   const cdk = daysUntil(cd), cdVal = cdk<=0 ? f.bal[0] : (cdk>f.H ? null : f.bal[cdk]);
   const mNow=startOfMonth(new Date()), mf0=monthFlow(mNow,f), mf1=monthFlow(new Date(mNow.getFullYear(),mNow.getMonth()+1,1),f);
-  const mBlock=(mf)=>{ const diff=mf.income-mf.expense; return `<div class="kv" style="margin-top:6px"><span><b>${mf.m.toLocaleDateString('tr-TR',{month:'long'})}</b></span></div>`
+  const mBlock=(mf)=>{ const diff=mf.income-mf.expense; return `<div class="kv" style="margin-top:6px"><span><b>${mf.m.toLocaleDateString('tr-TR',{month:'long'})}</b>${mf.cur?' <span class="note">(kalan)</span>':''}</span></div>`
     +`<div class="kv"><span>Gelir</span><b class="pos">${fmt0(mf.income)}</b></div>`
     +`<div class="kv"><span>Gider</span><b>${fmt0(mf.expense)}</b></div>`
     +`<div class="kv"><span>Fark</span><b class="${diff>=0?'pos':'neg'}">${diff>0?'+':''}${fmt0(diff)}</b></div>`; };
@@ -904,7 +944,7 @@ function renderCash(){
     </div>
     <div class="box"><h2>Aylık</h2>
       ${mBlock(mf0)}${mBlock(mf1)}
-      <p class="note" style="margin:8px 0 2px">Gider = sabit giderler + günde ${fmt0(f.est)} harcama varsayımı. Bu ayınki, bugüne kadarki gerçek harcama + kalan günlerin tahmini.</p>
+      <p class="note" style="margin:8px 0 2px">Gider = sabit giderler + günde ${fmt0(f.est)} harcama varsayımı. Bu ay için bugünden ay sonuna kalan gösterilir; geçmiş günler "Elinde"ye yansıdı. Detay için Plan sekmesine bak.</p>
     </div>
     <div class="box">
       <div class="kv"><span>Elinde</span><span><b>${fmt0(f.c0)}</b> <button class="link" style="margin:0 0 0 6px" onclick="setCash()">Düzelt</button></span></div>
