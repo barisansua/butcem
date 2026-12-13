@@ -357,10 +357,10 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--
     <p><b>Düzenli giderler</b> (Harcama → Düzenli giderler): yurt, abonelik, borç taksiti gibi her ay ödediklerin. Otomatik çekilenler (Netflix gibi) günü gelince kendiliğinden eklenir; diğerleri Özet'te <b>Ödedim</b> düğmesiyle çıkar.</p>
 
     <h3>Hızlı başlangıç ⚡</h3>
-    <p>Ayarlar → <b>Kurulum sihirbazını aç</b>: elindeki para, borçlar, gelirler, sabit giderler ve günlük harcama tahminin adım adım sorulur. Sonra her harcamayı sağ alttaki <b>+</b> ile 3 dokunuşta gir. Özet'in en üstünde <b>borçsuz olacağın gün</b>, <b>düzlüğe çıkış</b> ve <b>bugün harcayabileceğin</b> tutar; altında hesaba dayalı öneriler; en altta tahminini gerçeğinle kıyaslayan <b>ay karnesi</b> var.</p>
+    <p>Ayarlar → <b>Kurulum sihirbazını aç</b>: elindeki para, borçlar, gelirler, sabit giderler ve günlük harcama tahminin adım adım sorulur. Sonra her harcamayı sağ alttaki <b>+</b> ile 3 dokunuşta gir. Özet'in en üstünde <b>bugün ne harcadığın</b> ve günlük ortalaman, <b>düzlüğe çıkış</b> ve <b>borçsuz olacağın gün</b>; altında hesaba dayalı öneriler; en altta tahminini gerçeğinle kıyaslayan <b>ay karnesi</b> var.</p>
 
     <h3>5. Elindeki parayı gir 💵</h3>
-    <p>Özet'in en üstünde bir kere <b>Elimdeki parayı gir</b> (banka + nakit, kart borcu hariç). Uygulama sonra gelirleri, nakit harcamaları ve kart ödemelerini ekleyip düşerek tahmini bakiyeni tutar, önümüzdeki 60 günü gün gün hesaplar: en düşük noktaya ne zaman düşeceğini ve <b>günde en fazla ne kadar harcayabileceğini</b> gösterir. Ara ara gerçek bakiyene bakıp <b>Düzelt</b>.</p>
+    <p>Özet'in en üstünde bir kere <b>Elimdeki parayı gir</b> (banka + nakit, kart borcu hariç). Uygulama sonra gelirleri, nakit harcamaları ve kart ödemelerini ekleyip düşerek tahmini bakiyeni tutar, gelecek ayları senin harcama ortalamanla gün gün hesaplar: ne zaman düzlüğe çıkacağını ve borçlarının ne zaman biteceğini gösterir. Ara ara gerçek bakiyene bakıp <b>Düzelt</b>.</p>
 
     <h3>6. Özet'e bak 🏠</h3>
     <p>Bu ayın geliri, harcaması, toplam borcun ve önümüzdeki 30 günde yaklaşan ödemeler ile gelirler. Kırmızı = 3 gün ve altı, sarı = 7 gün ve altı.</p>
@@ -792,14 +792,15 @@ function renderCash(){
   }
   const f=forecast(), dl=debtLeft(), rate=spendRate();
   const ld=lastDebtDate(), borcsuz = f.flat ? (ld && ld>f.flat ? ld : f.flat) : null;
-  const left=Math.max(0, f.safe - spentToday()), ph=f.phases||[];
-  const sub = ph.length>1 ? `${trDate(ph[0].to)} tarihine kadar · sonra günde ${fmt0(ph[1].v)}` : `Günlük sınır ${fmt0(f.safe)}`;
+  const ph=f.phases||[], today=spentToday(), avg=rate.v;
+  const cmp = !avg ? '' : today===0 ? '' : today<=avg*0.9 ? ' · ortalamanın altında' : today>=avg*1.1 ? ' · ortalamanın üstünde' : ' · ortalaman kadar';
+  const sub = rate.src==='actual' ? `Günlük ortalaman ${fmt0(avg)}${cmp}` : rate.src==='plan' ? `Tahminin günde ${fmt0(avg)}${cmp}` : 'Harcamalarını + ile gir';
   const tile=(t,d)=>`<div class="tile"><small>${t}</small><b>${!d?'—':daysUntil(d)<=0?'Şimdi':trDate(d)}</b><span>${!d?'plan döneminde yok':daysUntil(d)<=0?'':daysUntil(d)+' gün sonra'}</span></div>`;
   el.innerHTML=`
     <div class="box"><div class="hero">
-      <div class="cap">Bugün harcayabileceğin</div>
-      <div class="hnum" style="color:${f.safe<=0?'var(--red)':left<=0?'var(--amber)':'var(--text)'}">${fmt0(left)}</div>
-      <div class="sub">${spentToday()>0?`Bugün ${fmt0(spentToday())} harcadın · `:''}${sub}</div>
+      <div class="cap">Bugün harcadığın</div>
+      <div class="hnum">${fmt0(today)}</div>
+      <div class="sub">${sub}</div>
     </div></div>
     <div class="tiles">${tile('Düzlüğe çıkış', f.flat)}${tile('Borçsuz', borcsuz)}</div>
     <div class="box">
@@ -807,7 +808,8 @@ function renderCash(){
       <div class="kv"><span>Kart borcu</span><b>${fmt0(dl.cards)}</b></div>
       <div class="kv"><span>Diğer borçlar</span><b>${fmt0(dl.other)}</b></div>
       <details class="more"><summary>Tahmin</summary>
-        ${ph.length>1?ph.slice(0,3).map(p=>`<div class="kv"><span>${trDate(p.from)} – ${trDate(p.to)}</span><b>${fmt0(p.v)}<span class="note">/gün</span></b></div>`).join(''):''}
+        <p class="note" style="margin:4px 0 0">Eksiye hiç düşmeden harcanabilecek en fazla tutar (bilgi için):</p>
+        ${(ph.length?ph:[{from:startOfDay(new Date()),to:f.end,v:f.safe}]).slice(0,3).map(p=>`<div class="kv"><span>${trDate(p.from)} – ${trDate(p.to)}</span><b>${fmt0(p.v)}<span class="note">/gün</span></b></div>`).join('')}
         ${fcChart(f)}
         <p class="note" style="margin:6px 0 12px">${trDate(f.end)} tarihine kadar (bilinen son gelirin). Gelirler gününde gelir, ekstreler tam ödenir, günde ${fmt0(f.est)} harcama varsayıldı (${rate.src==='actual'?'son 30 günün ortalaması':rate.src==='plan'?'senin tahminin':'bilinmiyor'}). Düzlük: bakiyenin kalıcı olarak artıya geçtiği gün. Borçsuz: taksitler dahil tüm borçların bittiği gün.</p>
       </details>
@@ -835,7 +837,7 @@ function tips(f){
       const g=forecast({est:f.est-(food-target)});
       const save=(food-target)*30, endGain=g.bal[g.bal.length-1]-f.bal[f.bal.length-1];
       const shift = f.flat&&g.flat ? daysUntil(f.flat)-daysUntil(g.flat) : null;
-      out.push(T('🍽️',`Yemeğe (kahve, market dahil) günde <b>${fmt(food)}</b> harcıyorsun${plan?`, tahminin ${fmt(plan)}'ydi`:''}. Gerçekçi hedef: <b>${fmt(target)}/gün</b>. Ayda ${fmt(save)}, ${trDate(f.end)} tarihine kadar <b>${fmt(endGain)}</b> fazla demek${shift>0?`; düzlüğe ${shift} gün erken çıkarsın`:''}.`, `Yemekte hedef: günde ${fmt0(target)}`));
+      out.push(T('🍽️',`Yemeğe (kahve, market dahil) günde <b>${fmt(food)}</b> harcıyorsun${plan?`, tahminin ${fmt(plan)}'ydi`:''}. Bilgi olarak: günde ${fmt(target)}'ye inersen ayda ${fmt(save)}, ${trDate(f.end)} tarihine kadar <b>${fmt(endGain)}</b> fazla kalır${shift>0?`; düzlüğe ${shift} gün erken çıkarsın`:''}.`, `Yemeğe günde ortalama ${fmt0(food)}`));
     } else out.push(T('✅',`Yemekte günde ${fmt(food)} ile iyi gidiyorsun${plan?` (tahminin ${fmt(plan)})`:''}. Böyle devam.`, 'Yemek harcaman yolunda'));
   } else if(S.exp.length===0 || catDaily(FOOD_CATS)==null){
     out.push(T('📝',`Harcamalarını sağ alttaki <b>+</b> ile anında gir. 7 gün sonra gerçek günlük ortalamanı görüp sana gerçekçi bir hedef çıkaracağım${plan?` (tahminin: yemeğe ${fmt(plan)}/gün)`:''}.`, 'Harcamalarını + ile gir'));
@@ -850,7 +852,7 @@ function tips(f){
   }
   // 5) Plan dönemi sonu (yaz) uyarısı
   const endBal=f.bal[f.bal.length-1];
-  if(endBal<0) out.push(T('📉',`Bu tempoyla ${trDate(f.end)} tarihinde <b>${fmt(endBal)}</b> olursun. Günlük harcamayı sınırın (${fmt(f.safe)}) altında tut.`, `${trDate(f.end)}: ${fmt0(endBal)}`));
+  if(endBal<0) out.push(T('📉',`Bu tempoyla ${trDate(f.end)} tarihinde <b>${fmt(endBal)}</b> olursun. Bu, son 30 günkü ortalamana göre bir tahmin.`, `Bu tempoyla ${trDate(f.end)}: ${fmt0(endBal)}`));
   return out.length?out:[T('👍','Her şey yolunda görünüyor.','Her şey yolunda')];
 }
 // Ay karnesi: tahmin vs gerçek
@@ -937,7 +939,7 @@ function renderWiz(){
   document.getElementById('wizStep').textContent = W===0 ? '' : `Adım ${W} / ${N}`;
   document.getElementById('wizProg').style.width = (W/N*100)+'%';
   const skip = `<button class="link" style="display:block;margin:12px auto 0;color:var(--muted)" onclick="wizDone()">Şimdilik atla</button>`;
-  if(W===0){ B.innerHTML = `<h2>Hoş geldin 👋</h2><p class="lead">Bütçem sana iki şeyi söyler: <b>borçlarından ne zaman kurtulacağını</b> ve bu sürede <b>günde ne kadar harcayabileceğini</b>. Verilerin sadece bu cihazda kalır.</p>
+  if(W===0){ B.innerHTML = `<h2>Hoş geldin 👋</h2><p class="lead">Bütçem sana iki şeyi söyler: <b>borçlarından ne zaman kurtulacağını</b> ve <b>günde ortalama ne kadar harcadığını</b>. Verilerin sadece bu cihazda kalır.</p>
       <button class="btn" style="width:100%" onclick="W=1;renderWiz()">Başlayalım (2 dk)</button>
       <details style="margin-top:12px"><summary class="link">Yedeğim var, geri yükleyeceğim</summary>
         <div class="two" style="margin-top:8px"><button class="btn ghost" onclick="document.getElementById('importFile').click()">Dosyadan yükle</button><button class="btn ghost" onclick="document.getElementById('wTxtWrap').classList.toggle('hidden')">Metinden yükle</button></div>
@@ -989,13 +991,8 @@ function renderWiz(){
       B.innerHTML = `<h2>Planın hazır 🎯</h2>
       <div class="kv"><span>Düzlüğe çıkış</span><b>${!f.flat?'Plan döneminde yok':daysUntil(f.flat)<=0?'Zaten düzlüktesin':trDate(f.flat)}</b></div>
       <div class="kv"><span>Borçların biter</span><b>${!bs?'Plan döneminde yok':daysUntil(bs)<=0?'Borcun yok':trDate(bs)}</b></div>
-      ${f.phases.length>1 ? f.phases.slice(0,3).map(ph=>`<div class="kv"><span>Günlük sınır · ${trDate(ph.from)} – ${trDate(ph.to)}</span><b>${fmt(ph.v)}</b></div>`).join('')
-        : `<div class="kv"><span>Günlük harcama sınırın</span><b>${fmt(f.safe)}</b></div>`}
-      <div class="kv"><span>Senin tahminin</span><b>${fmt((S.plan?.food||0)+(S.plan?.other||0))}/gün</b></div>
-      ${(()=>{ const t=(S.plan?.food||0)+(S.plan?.other||0), lim=f.phases.length?Math.max(...f.phases.map(p=>p.v)):f.safe;
-        return `<div class="verdict ${t<=f.safe?'v-ok':t<=lim?'v-mid':'v-bad'}">${t<=f.safe ? 'Tahminin sınırın altında. Bu tempoda kalırsan plan tutar.'
-          : t<=lim ? `Tahminin şimdilik sınırın üstünde ama ${trDate(f.phases[0].to)} sonrası sınırın içinde. Önce sıkışık dönemi atlat; ana ekrandaki önerilere bak.`
-          : `Tahminin sınırın <b>${fmt(t-lim)}</b> üstünde. Bu tempoda borçlar uzar; ana ekrandaki önerilere bak.`}</div>`; })()}
+      <div class="kv"><span>Tahminin</span><b>${fmt((S.plan?.food||0)+(S.plan?.other||0))}/gün</b></div>
+      <p class="note">Tarihler bu tempoyla hesaplandı. Harcama girdikçe gerçek ortalamana göre güncellenir.</p>
       <p class="note">Bundan sonra her harcamayı sağ alttaki <b>+</b> ile gir. Ay sonunda tahmininle gerçeğini karşılaştıran bir karne göreceksin.</p>`
       + `<button class="btn" style="width:100%;margin-top:8px" onclick="wizDone()">Ana ekrana geç</button>`; return; }
 }
