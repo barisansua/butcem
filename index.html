@@ -417,8 +417,10 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--
     <p class="note">Virgülle ayır.</p>
     <form id="catForm"><input name="cats"><button class="btn" type="submit">Kaydet</button></form>
   </div>
-  <div class="box"><h2>Tehlikeli bölge</h2>
-    <button class="btn ghost" style="color:var(--red)" onclick="wipe()">Tüm verileri sil</button>
+  <div class="box"><h2>Sıfırla</h2>
+    <div class="kv"><span>Günlük ortalamayı otomatiğe döndür</span><button class="undo" style="font-size:17px" onclick="S.avgOverride=null;save();toast('Günlük ortalama otomatiğe döndü')">Sıfırla</button></div>
+    <div class="kv"><span>Harcamaları sil<br><span class="note">Kartlar, gelirler, borçlar kalır</span></span><button class="undo" style="font-size:17px;color:var(--red)" onclick="wipeExp()">Sil</button></div>
+    <div class="kv"><span>Her şeyi sıfırla<br><span class="note">Sıfırdan kurulum; önce yedek al</span></span><button class="undo" style="font-size:17px;color:var(--red)" onclick="wipe()">Sıfırla</button></div>
   </div>
 </section>
 
@@ -721,6 +723,7 @@ function forecast(opts={}){
   incomeEvents(today,end).forEach(e=>put(e.d,e.a,e.t));
   // düzenli giderler
   const charges={}; // kartId -> [{d,a}]
+  const owed=[];    // {from, due, amt}: from gününden due gününe kadar ödenmemiş kart borcu
   const m0=startOfMonth(today);
   (S.regExp||[]).forEach(r=>monthsBetween(today,end).forEach(m=>{
     if(!regActive(r,m) || rexpPaid(r,m)) return;
@@ -738,13 +741,15 @@ function forecast(opts={}){
     const due1=dueAfter(L);
     if(due1>=today){
       const st=curStmt(c), amt=Math.max(0,(st!=null?st:c.debt)-paidSince);
-      if(amt>0) put(due1,-amt,`${c.name} ekstresi`);
+      if(amt>0){ put(due1,-amt,`${c.name} ekstresi`); owed.push({from:L, due:due1, amt}); }
       remaining=Math.max(0,c.debt-amt);
     }
     let prev=L, cut=dayIn(L.getFullYear(),L.getMonth()+1,c.stmtDay);
     while(cut<=end){
-      const amt = remaining + (charges[c.id]||[]).filter(x=>x.d>prev && x.d<=cut).reduce((a,x)=>a+x.a,0);
+      const ch=(charges[c.id]||[]).filter(x=>x.d>prev && x.d<=cut).reduce((a,x)=>a+x.a,0), amt = remaining + ch;
       const due=dueAfter(cut);
+      if(remaining>0) owed.push({from:today, due, amt:remaining});
+      if(ch>0) owed.push({from:cut, due, amt:ch});
       if(amt>0 && due<=end) put(due,-amt,`${c.name} ekstresi`+(remaining>0&&prev===L?' (kalan borç)':''));
       remaining=0; prev=cut; cut=dayIn(cut.getFullYear(),cut.getMonth()+1,c.stmtDay);
     }
@@ -773,7 +778,13 @@ function forecast(opts={}){
     if((p.to-p.from)/86400000<14 && i>0){ const n=phases[i+1]; phases.splice(i,2,{from:p.from,to:n.to,v:Math.min(p.v,n.v)}); } else i++; }
   const safe2 = phases.length>1 ? phases[1].v : null;
   const fi=flatIdx(bal);
-  return {H, c0, est, bal0, bal, min0:{v:bal0[i0], d:addDays(today,i0), why:why[i0]}, min:{v:bal[i1], d:addDays(today,i1)},
+  // Net birikim: bakiye − o gün itibarıyla birikmiş ama henüz ödenmemiş kart borcu
+  const net = bal.map((v,k)=>{ const d=addDays(today,k); return v - owed.filter(o=>o.from<=d && d<o.due).reduce((a,o)=>a+o.amt,0); });
+  // Ay sonu birikim tablosu
+  const months=[]; for(let k=0;k<=H;k++){ const d=addDays(today,k); if(addDays(d,1).getDate()===1 || k===H) months.push({m:startOfMonth(d), d, v:net[k]}); }
+  months.forEach((x,i)=>x.inc = i? x.v-months[i-1].v : x.v-net[0]);
+  const firstSave = months.find((x,i)=>x.v>0 && months.slice(i).every(y=>y.v>0));
+  return {H, c0, est, bal0, bal, net, months, firstSave, min0:{v:bal0[i0], d:addDays(today,i0), why:why[i0]}, min:{v:bal[i1], d:addDays(today,i1)},
     safe:Math.max(0,safe), safe2, phases, tight:addDays(today,kb), why, flat: fi<0?null:addDays(today,fi), flat0: f0<0?null:addDays(today,f0), end:addDays(today,H)};
 }
 function setAvg(){
@@ -832,7 +843,8 @@ function renderCash(){
   const ph=f.phases||[], today=spentToday(), avg=rate.v;
   const cmp = !avg ? '' : today===0 ? '' : today<=avg*0.9 ? ' · ortalamanın altında' : today>=avg*1.1 ? ' · ortalamanın üstünde' : ' · ortalaman kadar';
   const sub = (rate.src==='actual' ? `Günlük ortalaman ${fmt0(avg)}` : rate.src==='manual' ? `Günlük ortalaman ${fmt0(avg)} (elle)` : rate.src==='plan' ? `Tahminin günde ${fmt0(avg)}` : 'Harcamalarını + ile gir')
-    + cmp + ` · <button class="undo" style="font-size:15px" onclick="setAvg()">Düzenle</button>`;
+    + cmp + ` · <button class="undo" style="font-size:15px" onclick="setAvg()">Düzenle</button>`
+    + (rate.src==='manual' ? ` · <button class="undo" style="font-size:15px" onclick="S.avgOverride=null;save();toast('Günlük ortalama otomatiğe döndü')">Sıfırla</button>` : '');
   const tile=(t,d)=>`<div class="tile"><small>${t}</small><b>${!d?'—':daysUntil(d)<=0?'Şimdi':trDate(d)}</b><span>${!d?'plan döneminde yok':daysUntil(d)<=0?'':daysUntil(d)+' gün sonra'}</span></div>`;
   el.innerHTML=`
     <div class="box"><div class="hero">
@@ -841,6 +853,14 @@ function renderCash(){
       <div class="sub">${sub}</div>
     </div></div>
     <div class="tiles">${tile('Düzlüğe çıkış', f.flat)}${tile('Borçsuz', borcsuz)}</div>
+    <div class="box"><h2>Birikim</h2>
+      <div class="kv"><span>Başlıyor</span><b>${f.firstSave? f.firstSave.m.toLocaleDateString('tr-TR',{month:'long',year:'numeric'}) : 'Plan döneminde yok'}</b></div>
+      <div class="kv"><span>${f.months.length? f.months[f.months.length-1].d.toLocaleDateString('tr-TR',{month:'long'})+' sonu':'Dönem sonu'}</span><b class="${f.net[f.H]>=0?'pos':'neg'}">${fmt0(f.net[f.H])}</b></div>
+      <details class="more"><summary>Ay ay</summary>
+        ${f.months.map(x=>`<div class="kv"><span>${x.m.toLocaleDateString('tr-TR',{month:'short',year:'2-digit'})}</span><span><span class="note" style="margin-right:10px">${x.inc>=0?'+':''}${fmt0(x.inc)}</span><b class="${x.v>=0?'':'neg'}">${fmt0(x.v)}</b></span></div>`).join('')}
+        <p class="note" style="margin:6px 0 12px">Ay sonunda elinde kalan, o ana kadar biriken ama henüz ödenmemiş kart borcu düşülerek. Günde ${fmt0(f.est)} harcama varsayımıyla; ortalamanı değiştirirsen bu tablo da değişir.</p>
+      </details>
+    </div>
     <div class="box">
       <div class="kv"><span>Elinde</span><span><b>${fmt0(f.c0)}</b> <button class="link" style="margin:0 0 0 6px" onclick="setCash()">Düzelt</button></span></div>
       <div class="kv"><span>Kart borcu</span><b>${fmt0(dl.cards)}</b></div>
@@ -1378,10 +1398,14 @@ function importData(input){
   };
   r.readAsText(f);
 }
+function wipeExp(){
+  if(!confirm('Tüm harcama kayıtları silinsin mi? Kart borçları değişmez.')) return;
+  S.exp=[]; save(); toast('Harcamalar silindi');
+}
 function wipe(){
   if(!confirm('TÜM veriler silinecek. Önce yedek aldın mı?')) return;
   if(!confirm('Gerçekten emin misin? Geri alınamaz.')) return;
-  S = blank(); save();
+  S = blank(); save(); try{ localStorage.removeItem('butcem-welcome-skip'); }catch(e){} openWiz(0);
 }
 
 takeDailySnap();
